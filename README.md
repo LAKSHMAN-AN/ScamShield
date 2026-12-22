@@ -2,6 +2,14 @@
 
 > **"Think Before You Click. Stay One Step Ahead."**
 
+### 🌐 Live Demo (24/7 Public URL)
+- **Website:** https://scamshield-production-d961e23f.up.railway.app
+- **Health Check:** https://scamshield-production-d961e23f.up.railway.app/api/health
+- **Register:** https://scamshield-production-d961e23f.up.railway.app/register
+- **Hosted On:** Railway (Docker + MySQL, auto-deploys from `main`)
+
+---
+
 SCAMSHIELD is a full-stack cybersecurity web application styled like a modern Security Operations Center (SOC) SaaS platform. Built with **Java 21, Spring Boot 3.3, Spring Security (JWT + BCrypt + RBAC), MySQL, Flyway, ZXing, Apache PDFBox, Bootstrap 5, and Chart.js**, it helps everyday users inspect suspicious URLs, SMS messages, emails, and QR codes **safely without ever visiting or executing malicious destinations**.
 
 ---
