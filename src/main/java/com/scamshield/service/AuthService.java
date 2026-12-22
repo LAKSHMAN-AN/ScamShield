@@ -2,10 +2,12 @@ package com.scamshield.service;
 
 import com.scamshield.config.AppProperties;
 import com.scamshield.dto.auth.*;
+import com.scamshield.entity.EmailOtp;
 import com.scamshield.entity.Role;
 import com.scamshield.entity.RoleName;
 import com.scamshield.entity.User;
 import com.scamshield.exception.ApiException;
+import com.scamshield.repository.EmailOtpRepository;
 import com.scamshield.repository.RoleRepository;
 import com.scamshield.repository.UserRepository;
 import com.scamshield.security.JwtService;
@@ -20,38 +22,194 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class AuthService {
 
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final EmailOtpRepository emailOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final AuditLogService auditLogService;
+    private final EmailService emailService;
     private final AppProperties appProperties;
 
     public AuthService(UserRepository userRepository,
                        RoleRepository roleRepository,
+                       EmailOtpRepository emailOtpRepository,
                        PasswordEncoder passwordEncoder,
                        AuthenticationManager authenticationManager,
                        JwtService jwtService,
                        AuditLogService auditLogService,
+                       EmailService emailService,
                        AppProperties appProperties) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
+        this.emailOtpRepository = emailOtpRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.auditLogService = auditLogService;
+        this.emailService = emailService;
         this.appProperties = appProperties;
+    }
+
+    public Map<String, Object> getOtpStatus() {
+        boolean enabled = emailService.isEmailOtpAvailable();
+        return Map.of(
+                "emailOtpEnabled", enabled,
+                "expiryMinutes", appProperties.getMail().getOtpExpiryMinutes(),
+                "resendCooldownSeconds", appProperties.getMail().getOtpResendCooldownSeconds()
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> sendRegistrationOtp(RegisterRequest req, String clientIp) {
+        if (!emailService.isEmailOtpAvailable()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
+                    "Email OTP delivery is not configured on this server yet (set MAIL_USERNAME & MAIL_PASSWORD).");
+        }
+        String normalizedEmail = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "An account with this email already exists.");
+        }
+
+        Instant now = Instant.now();
+        int cooldown = Math.max(15, appProperties.getMail().getOtpResendCooldownSeconds());
+        Optional<EmailOtp> existingOpt = emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc(normalizedEmail);
+        if (existingOpt.isPresent()) {
+            EmailOtp existing = existingOpt.get();
+            long elapsed = Duration.between(existing.getLastSentAt(), now).getSeconds();
+            if (elapsed < cooldown) {
+                long wait = cooldown - elapsed;
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_COOLDOWN",
+                        "Please wait " + wait + " seconds before requesting another OTP.");
+            }
+            existing.setConsumed(true);
+            emailOtpRepository.save(existing);
+        }
+
+        String otpCode = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+        int expiryMins = Math.max(3, appProperties.getMail().getOtpExpiryMinutes());
+
+        EmailOtp record = new EmailOtp();
+        record.setEmail(normalizedEmail);
+        record.setFullName(req.fullName().trim());
+        record.setOrganization(req.organization() == null || req.organization().isBlank() ? null : req.organization().trim());
+        record.setPasswordHash(passwordEncoder.encode(req.password()));
+        record.setOtpHash(sha256Hex(normalizedEmail + ":" + otpCode));
+        record.setExpiresAt(now.plus(Duration.ofMinutes(expiryMins)));
+        record.setMaxAttempts(Math.max(3, appProperties.getMail().getOtpMaxAttempts()));
+        record.setAttempts(0);
+        record.setConsumed(false);
+        record.setLastSentAt(now);
+        emailOtpRepository.save(record);
+
+        // Sends via SMTP; throws exception & rolls back if delivery fails so no ghost OTP stays active
+        emailService.sendRegistrationOtp(normalizedEmail, record.getFullName(), otpCode, expiryMins);
+
+        auditLogService.log(null, normalizedEmail, "OTP_SENT",
+                "EMAIL_OTP", null, clientIp, "SUCCESS", "Registration verification OTP sent.");
+
+        return Map.of(
+                "email", normalizedEmail,
+                "expiryMinutes", expiryMins,
+                "resendCooldownSeconds", cooldown
+        );
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse verifyRegistrationOtp(VerifyOtpRequest req, String clientIp) {
+        String normalizedEmail = req.email().trim().toLowerCase();
+        String otp = req.otp().trim();
+
+        EmailOtp record = emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc(normalizedEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "OTP_NOT_FOUND",
+                        "No pending OTP found for this email. Please request a new verification code."));
+
+        if (record.getExpiresAt().isBefore(Instant.now())) {
+            record.setConsumed(true);
+            emailOtpRepository.save(record);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_EXPIRED",
+                    "This verification code has expired. Please request a new OTP.");
+        }
+
+        if (record.getAttempts() >= record.getMaxAttempts()) {
+            record.setConsumed(true);
+            emailOtpRepository.save(record);
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_LOCKED",
+                    "Too many incorrect attempts. Please request a new OTP.");
+        }
+
+        String candidateHash = sha256Hex(normalizedEmail + ":" + otp);
+        boolean matches = MessageDigest.isEqual(
+                record.getOtpHash().getBytes(StandardCharsets.UTF_8),
+                candidateHash.getBytes(StandardCharsets.UTF_8));
+        if (!matches) {
+            record.setAttempts(record.getAttempts() + 1);
+            if (record.getAttempts() >= record.getMaxAttempts()) {
+                record.setConsumed(true);
+            }
+            emailOtpRepository.save(record);
+            int remaining = Math.max(0, record.getMaxAttempts() - record.getAttempts());
+            auditLogService.log(null, normalizedEmail, "OTP_VERIFY_FAILED",
+                    "EMAIL_OTP", String.valueOf(record.getId()), clientIp, "FAILURE",
+                    "Incorrect OTP attempt (" + remaining + " left).");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_INVALID",
+                    remaining > 0
+                            ? "Incorrect OTP code. " + remaining + " attempt(s) remaining."
+                            : "Too many incorrect attempts. Please request a new OTP.");
+        }
+
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            record.setConsumed(true);
+            emailOtpRepository.save(record);
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "An account with this email already exists.");
+        }
+
+        Role userRole = roleRepository.findByName(RoleName.ROLE_USER)
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "ROLE_MISSING", "Default user role is not initialized."));
+
+        record.setConsumed(true);
+        emailOtpRepository.save(record);
+
+        User user = new User();
+        user.setFullName(record.getFullName());
+        user.setEmail(normalizedEmail);
+        user.setPasswordHash(record.getPasswordHash());
+        user.setOrganization(record.getOrganization());
+        user.setRole(userRole);
+        user.setEnabled(true);
+        user.setAccountLocked(false);
+        user.setLastLoginAt(Instant.now());
+
+        User saved = userRepository.save(user);
+        UserPrincipal principal = new UserPrincipal(saved);
+        String token = jwtService.generateToken(principal);
+
+        auditLogService.log(saved.getId(), saved.getEmail(), "USER_REGISTER_OTP",
+                "USER", String.valueOf(saved.getId()), clientIp, "SUCCESS",
+                "New user verified email via OTP and registered.");
+
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), toProfile(saved));
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest req, String clientIp) {
+        if (emailService.isEmailOtpAvailable()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OTP_VERIFICATION_REQUIRED",
+                    "Email OTP verification is enabled. Please verify your email using /api/auth/register/send-otp.");
+        }
         String normalizedEmail = req.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "An account with this email already exists.");
@@ -172,5 +330,14 @@ public class AuthService {
                 user.getLastLoginAt(),
                 user.getCreatedAt()
         );
+    }
+
+    private String sha256Hex(String value) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", ex);
+        }
     }
 }

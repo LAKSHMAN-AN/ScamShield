@@ -16,7 +16,10 @@ Standard JSON envelope:
 - `GET /api/health` — Returns backend status (`UP` / `DEGRADED`), MySQL connectivity & latency, uptime, and app version.
 
 ## Authentication
-- `POST /api/auth/register` *(public)* — `{ fullName, email, password, organization? }` → `201` with JWT + profile.
+- `GET /api/auth/otp-status` *(public)* — Returns `{ emailOtpEnabled, expiryMinutes, resendCooldownSeconds }`.
+- `POST /api/auth/register/send-otp` *(public)* — `{ fullName, email, password, organization? }` → Sends a real 6-digit OTP via SMTP (when `MAIL_USERNAME`/`MAIL_PASSWORD` are configured).
+- `POST /api/auth/register/verify-otp` *(public)* — `{ email, otp }` → Verifies SHA-256 OTP hash (10-min expiry, max 5 attempts), creates user, returns `201` with JWT + profile.
+- `POST /api/auth/register` *(public)* — Direct registration fallback when SMTP is not configured (returns `403` when OTP is enabled).
 - `POST /api/auth/login` *(public)* — `{ email, password }` → `200` with JWT + profile.
 - `POST /api/auth/logout` *(auth)* — Records logout audit event.
 - `GET /api/auth/me` *(auth)* — Current session identity.

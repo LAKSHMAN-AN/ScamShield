@@ -15,6 +15,41 @@ public class AppProperties {
     private Intel intel = new Intel();
     private Upload upload = new Upload();
     private RateLimit rateLimit = new RateLimit();
+    private Mail mail = new Mail();
+
+    public static class Mail {
+        private String host = "smtp.gmail.com";
+        private int port = 587;
+        private String username = "";
+        private String password = "";
+        private String from = "";
+        private int otpExpiryMinutes = 10;
+        private int otpResendCooldownSeconds = 60;
+        private int otpMaxAttempts = 5;
+
+        public String getHost() { return host; }
+        public void setHost(String host) { this.host = host; }
+        public int getPort() { return port; }
+        public void setPort(int port) { this.port = port; }
+        public String getUsername() { return username; }
+        public void setUsername(String username) { this.username = username; }
+        public String getPassword() { return password; }
+        public void setPassword(String password) { this.password = password; }
+        public String getFrom() { return from; }
+        public void setFrom(String from) { this.from = from; }
+        public int getOtpExpiryMinutes() { return otpExpiryMinutes; }
+        public void setOtpExpiryMinutes(int otpExpiryMinutes) { this.otpExpiryMinutes = otpExpiryMinutes; }
+        public int getOtpResendCooldownSeconds() { return otpResendCooldownSeconds; }
+        public void setOtpResendCooldownSeconds(int otpResendCooldownSeconds) { this.otpResendCooldownSeconds = otpResendCooldownSeconds; }
+        public int getOtpMaxAttempts() { return otpMaxAttempts; }
+        public void setOtpMaxAttempts(int otpMaxAttempts) { this.otpMaxAttempts = otpMaxAttempts; }
+
+        public boolean isConfigured() {
+            return username != null && !username.isBlank()
+                    && password != null && !password.isBlank()
+                    && !password.contains("CHANGE_ME");
+        }
+    }
 
     public static class Jwt {
         private String secret = "";
@@ -90,4 +125,6 @@ public class AppProperties {
     public void setUpload(Upload upload) { this.upload = upload; }
     public RateLimit getRateLimit() { return rateLimit; }
     public void setRateLimit(RateLimit rateLimit) { this.rateLimit = rateLimit; }
+    public Mail getMail() { return mail; }
+    public void setMail(Mail mail) { this.mail = mail; }
 }

@@ -26,6 +26,26 @@ public class AuthController {
         this.auditLogService = auditLogService;
     }
 
+    @GetMapping("/otp-status")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> otpStatus() {
+        return ResponseEntity.ok(ApiResponse.ok(authService.getOtpStatus()));
+    }
+
+    @PostMapping("/register/send-otp")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendOtp(@Valid @RequestBody RegisterRequest request,
+                                                                    HttpServletRequest httpReq) {
+        Map<String, Object> result = authService.sendRegistrationOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("Verification OTP sent to your email address.", result));
+    }
+
+    @PostMapping("/register/verify-otp")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyOtp(@Valid @RequestBody VerifyOtpRequest request,
+                                                               HttpServletRequest httpReq) {
+        AuthResponse response = authService.verifyRegistrationOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Email verified and account created successfully.", response));
+    }
+
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request,
                                                               HttpServletRequest httpReq) {

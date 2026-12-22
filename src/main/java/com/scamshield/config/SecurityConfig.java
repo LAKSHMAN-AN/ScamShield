@@ -64,7 +64,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public API endpoints
                         .requestMatchers("/api/health", "/api/health/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/setup-status", "/api/auth/setup-admin").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register",
+                                "/api/auth/register/send-otp", "/api/auth/register/verify-otp",
+                                "/api/auth/otp-status",
+                                "/api/auth/setup-status", "/api/auth/setup-admin").permitAll()
                         .requestMatchers("/api/intel/status").permitAll()
                         // Admin-only API endpoints
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

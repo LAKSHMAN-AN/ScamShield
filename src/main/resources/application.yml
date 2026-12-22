@@ -47,6 +47,21 @@ spring:
     serialization:
       write-dates-as-timestamps: false
     default-property-inclusion: non_null
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 8000
+          timeout: 8000
+          writetimeout: 8000
 
 app:
   name: SCAMSHIELD
@@ -72,6 +87,15 @@ app:
     auth-per-minute: ${RATE_LIMIT_AUTH_PER_MIN:30}
     scan-per-minute: ${RATE_LIMIT_SCAN_PER_MIN:60}
     general-per-minute: ${RATE_LIMIT_GENERAL_PER_MIN:240}
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    from: ${MAIL_FROM:}
+    otp-expiry-minutes: ${OTP_EXPIRY_MINUTES:10}
+    otp-resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
+    otp-max-attempts: ${OTP_MAX_ATTEMPTS:5}
 
 logging:
   level:
