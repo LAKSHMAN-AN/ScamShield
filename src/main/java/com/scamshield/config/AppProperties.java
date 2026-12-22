@@ -23,6 +23,7 @@ public class AppProperties {
         private String username = "";
         private String password = "";
         private String from = "";
+        private String brevoApiKey = "";
         private int otpExpiryMinutes = 10;
         private int otpResendCooldownSeconds = 60;
         private int otpMaxAttempts = 5;
@@ -37,6 +38,8 @@ public class AppProperties {
         public void setPassword(String password) { this.password = password; }
         public String getFrom() { return from; }
         public void setFrom(String from) { this.from = from; }
+        public String getBrevoApiKey() { return brevoApiKey; }
+        public void setBrevoApiKey(String brevoApiKey) { this.brevoApiKey = brevoApiKey; }
         public int getOtpExpiryMinutes() { return otpExpiryMinutes; }
         public void setOtpExpiryMinutes(int otpExpiryMinutes) { this.otpExpiryMinutes = otpExpiryMinutes; }
         public int getOtpResendCooldownSeconds() { return otpResendCooldownSeconds; }
@@ -44,10 +47,18 @@ public class AppProperties {
         public int getOtpMaxAttempts() { return otpMaxAttempts; }
         public void setOtpMaxAttempts(int otpMaxAttempts) { this.otpMaxAttempts = otpMaxAttempts; }
 
-        public boolean isConfigured() {
+        public boolean isBrevoConfigured() {
+            return brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.contains("CHANGE_ME");
+        }
+
+        public boolean isSmtpConfigured() {
             return username != null && !username.isBlank()
                     && password != null && !password.isBlank()
                     && !password.contains("CHANGE_ME");
+        }
+
+        public boolean isConfigured() {
+            return isBrevoConfigured() || isSmtpConfigured();
         }
     }
 

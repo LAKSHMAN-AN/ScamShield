@@ -93,6 +93,7 @@ app:
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     from: ${MAIL_FROM:}
+    brevo-api-key: ${BREVO_API_KEY:}
     otp-expiry-minutes: ${OTP_EXPIRY_MINUTES:10}
     otp-resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
     otp-max-attempts: ${OTP_MAX_ATTEMPTS:5}

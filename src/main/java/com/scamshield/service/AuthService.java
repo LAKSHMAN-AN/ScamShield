@@ -68,6 +68,7 @@ public class AuthService {
         boolean enabled = emailService.isEmailOtpAvailable();
         return Map.of(
                 "emailOtpEnabled", enabled,
+                "transport", emailService.getActiveTransport(),
                 "expiryMinutes", appProperties.getMail().getOtpExpiryMinutes(),
                 "resendCooldownSeconds", appProperties.getMail().getOtpResendCooldownSeconds()
         );
