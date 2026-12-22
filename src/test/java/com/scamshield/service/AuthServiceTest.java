@@ -1,6 +1,7 @@
 package com.scamshield.service;
 
 import com.scamshield.config.AppProperties;
+import com.scamshield.dto.auth.LoginRequest;
 import com.scamshield.dto.auth.RegisterRequest;
 import com.scamshield.dto.auth.VerifyOtpRequest;
 import com.scamshield.entity.EmailOtp;
@@ -136,6 +137,40 @@ class AuthServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Incorrect OTP");
         assertThat(stored.getAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    void unifiedLoginSendsAndVerifiesOtpForNewUser() {
+        when(emailService.isEmailOtpAvailable()).thenReturn(true);
+        when(userRepository.findByEmailIgnoreCase("visitor@gmail.com")).thenReturn(Optional.empty());
+        when(emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc("visitor@gmail.com"))
+                .thenReturn(Optional.empty());
+        when(passwordEncoder.encode("VisitorPass99")).thenReturn("$2a$12$hashed");
+
+        ArgumentCaptor<EmailOtp> otpCap = ArgumentCaptor.forClass(EmailOtp.class);
+        when(emailOtpRepository.save(otpCap.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<String> codeCap = ArgumentCaptor.forClass(String.class);
+
+        var sendRes = authService.sendLoginOtp(
+                new LoginRequest("visitor@gmail.com", "VisitorPass99", "Karthik"), "127.0.0.1");
+        assertThat(sendRes.get("isNewUser")).isEqualTo(true);
+        verify(emailService).sendRegistrationOtp(eq("visitor@gmail.com"), eq("Karthik"), codeCap.capture(), eq(10));
+
+        EmailOtp stored = otpCap.getValue();
+        when(emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc("visitor@gmail.com"))
+                .thenReturn(Optional.of(stored));
+        when(roleRepository.findByName(RoleName.ROLE_USER)).thenReturn(Optional.of(new Role(RoleName.ROLE_USER, "User")));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(21L);
+            return u;
+        });
+        when(jwtService.generateToken(any())).thenReturn("jwt-unified");
+        when(jwtService.getExpirationMs()).thenReturn(86400000L);
+
+        var verifyRes = authService.verifyLoginOtp(new VerifyOtpRequest("visitor@gmail.com", codeCap.getValue()), "127.0.0.1");
+        assertThat(verifyRes.token()).isEqualTo("jwt-unified");
+        assertThat(verifyRes.user().fullName()).isEqualTo("Karthik");
     }
 
     @Test

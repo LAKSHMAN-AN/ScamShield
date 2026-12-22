@@ -12,34 +12,68 @@
   <div id="ss-navbar-slot"></div>
 
   <main class="container py-5" style="min-height: calc(100vh - 76px); display:flex; align-items:center; justify-content:center;">
-    <div class="ss-card p-4 p-md-5 w-100 fade-in" style="max-width:460px;">
+    <div class="ss-card p-4 p-md-5 w-100 fade-in" style="max-width:470px;">
       <div class="text-center mb-4">
         <img src="/img/scamshield-logo.svg" width="52" height="52" alt="SCAMSHIELD" class="mb-2">
         <h1 class="h4 fw-bold mb-1">Sign In to SCAMSHIELD</h1>
-        <p class="small text-muted-ss mb-0">Access your personal SOC dashboard and threat scanners.</p>
+        <p class="small text-muted-ss mb-2">New or returning — enter your name, email &amp; password.</p>
+        <span id="login-otp-badge" class="type-pill d-none">CHECKING OTP MODE…</span>
       </div>
 
       <div id="login-alert" class="alert alert-danger d-none py-2 small"></div>
+      <div id="login-info" class="alert alert-info d-none py-2 small"></div>
 
-      <form id="login-form" novalidate>
+      <!-- STEP 1: Name, Email & Password -->
+      <form id="login-form" novalidate autocomplete="off">
+        <div class="mb-3">
+          <label class="ss-label" for="fullName">Your Name <span class="text-dim-ss fw-normal">(for new users)</span></label>
+          <input type="text" class="form-control ss-input" id="fullName" placeholder="Enter your full name" autocomplete="name">
+        </div>
         <div class="mb-3">
           <label class="ss-label" for="email">Email Address</label>
           <input type="email" class="form-control ss-input" id="email" placeholder="you@example.com" required autocomplete="email">
         </div>
         <div class="mb-4">
           <label class="ss-label" for="password">Password</label>
-          <input type="password" class="form-control ss-input" id="password" placeholder="Enter your password" required autocomplete="current-password">
+          <input type="password" class="form-control ss-input" id="password" placeholder="Enter password (min 8 characters)" required minlength="8" autocomplete="current-password">
         </div>
         <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-3" id="login-btn">
           Sign In Securely
         </button>
       </form>
 
-      <div class="text-center small text-muted-ss">
-        Don't have an account? <a href="/register" class="text-cyan text-decoration-none fw-semibold">Create Account</a>
+      <!-- STEP 2: 6-Digit Email OTP Verification -->
+      <form id="login-otp-form" class="d-none" novalidate>
+        <div class="ss-card-inner p-3 mb-3 text-center">
+          <div class="small text-muted-ss mb-1" id="login-otp-context">We sent a 6-digit OTP to</div>
+          <div class="fw-bold text-cyan mono small" id="login-otp-email"></div>
+          <div class="text-dim-ss mt-1" style="font-size:0.74rem;">Code expires in <span id="login-otp-expiry">10</span> minutes. Check Spam folder too.</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="ss-label text-center" for="login-otp-input">Enter 6-Digit OTP</label>
+          <input type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"
+                 class="form-control ss-input mono text-center fw-bold"
+                 id="login-otp-input" placeholder="000000"
+                 style="font-size:1.65rem;letter-spacing:0.45em;" required autocomplete="one-time-code">
+        </div>
+
+        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-3" id="login-verify-btn">
+          Verify OTP &amp; Continue
+        </button>
+
+        <div class="d-flex justify-content-between align-items-center small">
+          <button type="button" class="btn btn-link text-muted-ss p-0 text-decoration-none" id="login-back-btn">← Change email</button>
+          <button type="button" class="btn btn-link text-cyan p-0 text-decoration-none fw-semibold" id="login-resend-btn" disabled>Resend OTP (60s)</button>
+        </div>
+      </form>
+
+      <div id="otp-setup-note" class="ss-card-inner p-2 px-3 small text-dim-ss text-center d-none mt-2">
+        Email OTP verification activates automatically once SMTP sender credentials (<span class="mono">MAIL_USERNAME</span> / <span class="mono">MAIL_PASSWORD</span>) are configured on the server.
       </div>
-      <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 text-center">
-        <span class="small text-dim-ss">Protected by JWT authentication, BCrypt hashing &amp; rate limiting.</span>
+
+      <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 text-center small text-dim-ss">
+        Protected by JWT authentication, BCrypt hashing, Email OTP &amp; rate limiting.
       </div>
     </div>
   </main>
@@ -57,41 +91,187 @@
 
     const params = new URLSearchParams(window.location.search);
     const alertBox = document.getElementById("login-alert");
-    if (params.get("expired")) {
-      alertBox.className = "alert alert-warning py-2 small";
-      alertBox.textContent = "Your session expired. Please sign in again.";
-    } else if (params.get("loggedOut")) {
-      alertBox.className = "alert alert-info py-2 small";
-      alertBox.textContent = "You have been signed out safely.";
+    const infoBox = document.getElementById("login-info");
+    const loginForm = document.getElementById("login-form");
+    const otpForm = document.getElementById("login-otp-form");
+    const btn = document.getElementById("login-btn");
+    const verifyBtn = document.getElementById("login-verify-btn");
+    const resendBtn = document.getElementById("login-resend-btn");
+    const otpBadge = document.getElementById("login-otp-badge");
+    const otpSetupNote = document.getElementById("otp-setup-note");
+
+    let emailOtpEnabled = false;
+    let resendCooldown = 60;
+    let resendTimer = null;
+    let pendingCreds = null;
+
+    function showAlert(msg, kind = "danger") {
+      infoBox.classList.add("d-none");
+      alertBox.className = `alert alert-${kind} py-2 small`;
+      alertBox.textContent = msg;
+    }
+    function showInfo(msg) {
+      alertBox.classList.add("d-none");
+      infoBox.className = "alert alert-info py-2 small";
+      infoBox.textContent = msg;
+    }
+    function clearMsgs() {
+      alertBox.classList.add("d-none");
+      infoBox.classList.add("d-none");
     }
 
-    document.getElementById("login-form").addEventListener("submit", async (e) => {
+    if (params.get("expired")) {
+      showAlert("Your session expired. Please sign in again.", "warning");
+    } else if (params.get("loggedOut")) {
+      showInfo("You have been signed out safely.");
+    }
+
+    function startResendTimer(secs) {
+      clearInterval(resendTimer);
+      let left = secs;
+      resendBtn.disabled = true;
+      resendBtn.textContent = `Resend OTP (${left}s)`;
+      resendTimer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(resendTimer);
+          resendBtn.disabled = false;
+          resendBtn.textContent = "Resend OTP";
+        } else {
+          resendBtn.textContent = `Resend OTP (${left}s)`;
+        }
+      }, 1000);
+    }
+
+    Api.get("/auth/otp-status").then(res => {
+      if (!res?.data) return;
+      emailOtpEnabled = Boolean(res.data.emailOtpEnabled);
+      resendCooldown = res.data.resendCooldownSeconds || 60;
+      document.getElementById("login-otp-expiry").textContent = res.data.expiryMinutes || 10;
+      otpBadge.classList.remove("d-none");
+      if (emailOtpEnabled) {
+        otpBadge.textContent = "EMAIL OTP ENABLED";
+        btn.textContent = "Send OTP to Email & Continue";
+        otpSetupNote.classList.add("d-none");
+      } else {
+        otpBadge.textContent = "PASSWORD SIGN-IN (OTP AWAITING SMTP)";
+        btn.textContent = "Sign In Securely";
+        otpSetupNote.classList.remove("d-none");
+      }
+    }).catch(() => {});
+
+    loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      alertBox.classList.add("d-none");
-      const btn = document.getElementById("login-btn");
+      clearMsgs();
+      const fullName = document.getElementById("fullName").value.trim();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
 
-      if (!email || !password) {
-        alertBox.className = "alert alert-danger py-2 small";
-        alertBox.textContent = "Please enter both your email address and password.";
+      if (!email || password.length < 8) {
+        showAlert("Please enter a valid email address and a password of at least 8 characters.");
         return;
       }
 
+      pendingCreds = { fullName: fullName || null, email, password };
       btn.disabled = true;
-      btn.textContent = "Authenticating…";
+
+      if (emailOtpEnabled) {
+        btn.textContent = "Sending OTP to Email…";
+        try {
+          const res = await Api.post("/auth/login/send-otp", pendingCreds);
+          document.getElementById("login-otp-email").textContent = res.data.email;
+          document.getElementById("login-otp-context").textContent = res.data.isNewUser
+            ? "New account detected — enter the 6-digit OTP sent to"
+            : "Security check — enter the 6-digit OTP sent to";
+          loginForm.classList.add("d-none");
+          otpForm.classList.remove("d-none");
+          document.getElementById("login-otp-input").focus();
+          startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
+          showInfo("6-digit OTP sent! Check your email inbox.");
+        } catch (err) {
+          showAlert(err.message || "Could not send OTP email.");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Send OTP to Email & Continue";
+        }
+      } else {
+        btn.textContent = "Signing In…";
+        try {
+          const res = await Api.post("/auth/login", pendingCreds);
+          Auth.setSession(res.data.token, res.data.user);
+          UI.toast("Welcome to SCAMSHIELD!", "success");
+          const next = params.get("next");
+          window.location.href = (next && next.startsWith("/")) ? next : "/dashboard";
+        } catch (err) {
+          // If email doesn't exist yet and SMTP is not set up, seamlessly create the account for them!
+          if (err.status === 401 && fullName.length >= 2) {
+            try {
+              const regRes = await Api.post("/auth/register", { fullName, email, password, organization: "" });
+              Auth.setSession(regRes.data.token, regRes.data.user);
+              UI.toast("Account created & signed in!", "success");
+              window.location.href = "/dashboard";
+              return;
+            } catch (regErr) {
+              if (regErr.code !== "EMAIL_EXISTS") {
+                showAlert(regErr.message || "Sign in failed.");
+                return;
+              }
+            }
+          }
+          showAlert(err.message || "Sign in failed. Please check your credentials (new users: fill in Your Name too).");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Sign In Securely";
+        }
+      }
+    });
+
+    otpForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearMsgs();
+      const otp = document.getElementById("login-otp-input").value.trim();
+      if (!/^\d{6}$/.test(otp)) {
+        showAlert("Please enter the exact 6-digit OTP sent to your email.");
+        return;
+      }
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = "Verifying OTP…";
       try {
-        const res = await Api.post("/auth/login", { email, password });
+        const res = await Api.post("/auth/login/verify-otp", {
+          email: pendingCreds.email,
+          otp
+        });
         Auth.setSession(res.data.token, res.data.user);
-        UI.toast("Welcome back to SCAMSHIELD!", "success");
+        UI.toast("Verified! Welcome to SCAMSHIELD.", "success");
         const next = params.get("next");
         window.location.href = (next && next.startsWith("/")) ? next : "/dashboard";
       } catch (err) {
-        alertBox.className = "alert alert-danger py-2 small";
-        alertBox.textContent = err.message || "Sign in failed. Please check your credentials.";
+        showAlert(err.message || "Invalid OTP code.");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Sign In Securely";
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = "Verify OTP & Continue";
+      }
+    });
+
+    document.getElementById("login-back-btn").addEventListener("click", () => {
+      clearInterval(resendTimer);
+      clearMsgs();
+      otpForm.classList.add("d-none");
+      loginForm.classList.remove("d-none");
+      document.getElementById("login-otp-input").value = "";
+    });
+
+    resendBtn.addEventListener("click", async () => {
+      if (!pendingCreds) return;
+      clearMsgs();
+      resendBtn.disabled = true;
+      try {
+        const res = await Api.post("/auth/login/send-otp", pendingCreds);
+        startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
+        showInfo("A fresh 6-digit OTP has been sent to your email.");
+      } catch (err) {
+        showAlert(err.message || "Please wait before resending.");
+        resendBtn.disabled = false;
       }
     });
   </script>

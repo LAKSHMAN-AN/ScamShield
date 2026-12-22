@@ -64,7 +64,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public API endpoints
                         .requestMatchers("/api/health", "/api/health/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/api/auth/register",
+                        .requestMatchers("/api/auth/login", "/api/auth/login/send-otp", "/api/auth/login/verify-otp",
+                                "/api/auth/register",
                                 "/api/auth/register/send-otp", "/api/auth/register/verify-otp",
                                 "/api/auth/otp-status",
                                 "/api/auth/setup-status", "/api/auth/setup-admin").permitAll()

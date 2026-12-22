@@ -54,6 +54,20 @@ public class AuthController {
                 .body(ApiResponse.ok("Account created successfully.", response));
     }
 
+    @PostMapping("/login/send-otp")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendLoginOtp(@Valid @RequestBody LoginRequest request,
+                                                                         HttpServletRequest httpReq) {
+        Map<String, Object> result = authService.sendLoginOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("Verification OTP sent to your email address.", result));
+    }
+
+    @PostMapping("/login/verify-otp")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyLoginOtp(@Valid @RequestBody VerifyOtpRequest request,
+                                                                    HttpServletRequest httpReq) {
+        AuthResponse response = authService.verifyLoginOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("Email verified and signed in successfully.", response));
+    }
+
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request,
                                                            HttpServletRequest httpReq) {
