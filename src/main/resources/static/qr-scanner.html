@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Security Scanner — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div class="ss-card p-4 mb-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="h5 fw-bold mb-1">QR Code Security Scanner</h2>
+              <p class="small text-muted-ss mb-0">Upload a QR image (PNG, JPG, GIF, WEBP, BMP · max 5 MB). Decoded safely server-side using <strong>ZXing</strong> without ever visiting extracted destinations.</p>
+            </div>
+            <span class="risk-badge risk-LOW">ZXING OFFLINE DECODE</span>
+          </div>
+
+          <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+              <div class="ss-dropzone" id="qr-dropzone">
+                <input type="file" id="qr-file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,image/*" class="d-none">
+                <div class="fs-2 mb-2 text-cyan">▣</div>
+                <div class="fw-semibold mb-1">Drag &amp; drop a QR code image here, or click to browse</div>
+                <div class="small text-dim-ss">Magic-byte validated image upload · Maximum file size: 5 MB</div>
+                <div class="small text-cyan mt-2 mono" id="qr-file-name"></div>
+              </div>
+            </div>
+            <div class="col-lg-4 text-center">
+              <div class="ss-card-inner p-3 d-flex align-items-center justify-content-center" style="min-height:165px;">
+                <img id="qr-preview" class="img-fluid rounded d-none" style="max-height:145px;" alt="QR Preview">
+                <div id="qr-preview-empty" class="small text-dim-ss">Image preview appears here</div>
+              </div>
+              <button type="button" class="btn btn-ss-primary w-100 mt-3" id="qr-scan-btn" disabled>Decode &amp; Analyze QR</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="qr-error" class="alert alert-danger d-none py-2 small"></div>
+        <div id="qr-loader" class="ss-scan-loader d-none mb-4">
+          <div class="ss-radar-ring"></div>
+          <div class="fw-semibold text-cyan">Decoding QR Payload Offline With ZXing…</div>
+          <div class="small text-dim-ss">Extracting destination · Inspecting redirect patterns · Evaluating threat rules</div>
+        </div>
+        <div id="qr-result"></div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAuth()) {
+      UI.renderAppShell("qr-scanner", "QR Code Security Scanner", "Safe offline ZXing decoding & embedded URL risk inspection");
+      const dropzone = document.getElementById("qr-dropzone");
+      const input = document.getElementById("qr-file");
+      const preview = document.getElementById("qr-preview");
+      const empty = document.getElementById("qr-preview-empty");
+      const nameEl = document.getElementById("qr-file-name");
+      const scanBtn = document.getElementById("qr-scan-btn");
+      const errEl = document.getElementById("qr-error");
+      let selectedFile = null;
+
+      function handleFile(file) {
+        errEl.classList.add("d-none");
+        if (!file) return;
+        const allowed = ["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp", "image/bmp"];
+        if (file.type && !allowed.includes(file.type.toLowerCase())) {
+          errEl.classList.remove("d-none");
+          errEl.textContent = "Invalid file type. Upload PNG, JPG, JPEG, GIF, WEBP, or BMP images only.";
+          return;
+        }
+        if (file.size > SCAMSHIELD_CONFIG.MAX_QR_BYTES) {
+          errEl.classList.remove("d-none");
+          errEl.textContent = "File exceeds maximum allowed size of 5 MB.";
+          return;
+        }
+        selectedFile = file;
+        nameEl.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        scanBtn.disabled = false;
+        const reader = new FileReader();
+        reader.onload = () => {
+          preview.src = reader.result;
+          preview.classList.remove("d-none");
+          empty.classList.add("d-none");
+        };
+        reader.readAsDataURL(file);
+      }
+
+      dropzone.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => handleFile(input.files[0]));
+      dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+      dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+      dropzone.addEventListener("drop", e => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        if (e.dataTransfer.files?.length) handleFile(e.dataTransfer.files[0]);
+      });
+
+      scanBtn.addEventListener("click", async () => {
+        if (!selectedFile) return;
+        const loader = document.getElementById("qr-loader");
+        const resultEl = document.getElementById("qr-result");
+        errEl.classList.add("d-none");
+        resultEl.innerHTML = "";
+        loader.classList.remove("d-none");
+        scanBtn.disabled = true;
+
+        try {
+          const fd = new FormData();
+          fd.append("file", selectedFile);
+          const res = await Api.upload("/scans/qr", fd);
+          UI.renderScanResult(resultEl, res.data);
+          UI.toast("QR code decoded safely and saved to history.", "success");
+        } catch (err) {
+          errEl.classList.remove("d-none");
+          errEl.textContent = err.message || "Could not decode QR code.";
+        } finally {
+          loader.classList.add("d-none");
+          scanBtn.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

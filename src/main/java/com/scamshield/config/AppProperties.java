@@ -1,0 +1,93 @@
+package com.scamshield.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties(prefix = "app")
+public class AppProperties {
+
+    private String name = "SCAMSHIELD";
+    private String tagline = "Think Before You Click. Stay One Step Ahead.";
+    private String version = "1.0.0";
+    private String baseUrl = "http://localhost:8088";
+    private String corsOrigins = "http://localhost:8088,http://127.0.0.1:8088";
+    private Jwt jwt = new Jwt();
+    private Bootstrap bootstrap = new Bootstrap();
+    private Intel intel = new Intel();
+    private Upload upload = new Upload();
+    private RateLimit rateLimit = new RateLimit();
+
+    public static class Jwt {
+        private String secret = "";
+        private long expirationMs = 86400000L;
+        public String getSecret() { return secret; }
+        public void setSecret(String secret) { this.secret = secret; }
+        public long getExpirationMs() { return expirationMs; }
+        public void setExpirationMs(long expirationMs) { this.expirationMs = expirationMs; }
+    }
+
+    public static class Bootstrap {
+        private String adminName = "";
+        private String adminEmail = "";
+        private String adminPassword = "";
+        private String setupToken = "";
+        public String getAdminName() { return adminName; }
+        public void setAdminName(String adminName) { this.adminName = adminName; }
+        public String getAdminEmail() { return adminEmail; }
+        public void setAdminEmail(String adminEmail) { this.adminEmail = adminEmail; }
+        public String getAdminPassword() { return adminPassword; }
+        public void setAdminPassword(String adminPassword) { this.adminPassword = adminPassword; }
+        public String getSetupToken() { return setupToken; }
+        public void setSetupToken(String setupToken) { this.setupToken = setupToken; }
+    }
+
+    public static class Intel {
+        private String virustotalApiKey = "";
+        private String googleSafeBrowsingApiKey = "";
+        private int timeoutMs = 4500;
+        public String getVirustotalApiKey() { return virustotalApiKey; }
+        public void setVirustotalApiKey(String virustotalApiKey) { this.virustotalApiKey = virustotalApiKey; }
+        public String getGoogleSafeBrowsingApiKey() { return googleSafeBrowsingApiKey; }
+        public void setGoogleSafeBrowsingApiKey(String googleSafeBrowsingApiKey) { this.googleSafeBrowsingApiKey = googleSafeBrowsingApiKey; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    }
+
+    public static class Upload {
+        private long maxQrBytes = 5242880L;
+        public long getMaxQrBytes() { return maxQrBytes; }
+        public void setMaxQrBytes(long maxQrBytes) { this.maxQrBytes = maxQrBytes; }
+    }
+
+    public static class RateLimit {
+        private int authPerMinute = 30;
+        private int scanPerMinute = 60;
+        private int generalPerMinute = 240;
+        public int getAuthPerMinute() { return authPerMinute; }
+        public void setAuthPerMinute(int authPerMinute) { this.authPerMinute = authPerMinute; }
+        public int getScanPerMinute() { return scanPerMinute; }
+        public void setScanPerMinute(int scanPerMinute) { this.scanPerMinute = scanPerMinute; }
+        public int getGeneralPerMinute() { return generalPerMinute; }
+        public void setGeneralPerMinute(int generalPerMinute) { this.generalPerMinute = generalPerMinute; }
+    }
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getTagline() { return tagline; }
+    public void setTagline(String tagline) { this.tagline = tagline; }
+    public String getVersion() { return version; }
+    public void setVersion(String version) { this.version = version; }
+    public String getBaseUrl() { return baseUrl; }
+    public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+    public String getCorsOrigins() { return corsOrigins; }
+    public void setCorsOrigins(String corsOrigins) { this.corsOrigins = corsOrigins; }
+    public Jwt getJwt() { return jwt; }
+    public void setJwt(Jwt jwt) { this.jwt = jwt; }
+    public Bootstrap getBootstrap() { return bootstrap; }
+    public void setBootstrap(Bootstrap bootstrap) { this.bootstrap = bootstrap; }
+    public Intel getIntel() { return intel; }
+    public void setIntel(Intel intel) { this.intel = intel; }
+    public Upload getUpload() { return upload; }
+    public void setUpload(Upload upload) { this.upload = upload; }
+    public RateLimit getRateLimit() { return rateLimit; }
+    public void setRateLimit(RateLimit rateLimit) { this.rateLimit = rateLimit; }
+}

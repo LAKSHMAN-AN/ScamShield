@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Control Center — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">Registered Users</div><div class="ss-kpi-value tabular" id="ad-users">—</div></div></div>
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">Total Scans</div><div class="ss-kpi-value tabular text-cyan" id="ad-scans">—</div></div></div>
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">Critical Threats</div><div class="ss-kpi-value tabular" style="color:var(--ss-critical);" id="ad-crit">—</div></div></div>
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">Audit Events</div><div class="ss-kpi-value tabular text-neon-green" id="ad-audits">—</div></div></div>
+        </div>
+
+        <div class="row g-4 mb-4">
+          <div class="col-lg-6">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Platform Scans by Type</h2>
+              <div style="height:220px;"><canvas id="ad-type-chart"></canvas></div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Platform Risk Distribution</h2>
+              <div style="height:220px;"><canvas id="ad-risk-chart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- User Management -->
+        <div class="ss-card p-4 mb-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h6 fw-bold mb-0">Registered User Accounts</h2>
+            <form id="user-search-form" class="d-flex gap-2">
+              <input type="text" id="user-q" class="form-control ss-input form-control-sm" placeholder="Search name or email…">
+              <button type="submit" class="btn btn-ss-outline btn-sm">Search</button>
+            </form>
+          </div>
+          <div class="table-responsive">
+            <table class="table ss-table table-sm">
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th class="text-end">Controls</th></tr></thead>
+              <tbody id="ad-users-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Audit Logs -->
+        <div class="ss-card p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h6 fw-bold mb-0">Security Audit Logs</h2>
+            <form id="audit-search-form" class="d-flex gap-2">
+              <input type="text" id="audit-q" class="form-control ss-input form-control-sm" placeholder="Filter action or email…">
+              <button type="submit" class="btn btn-ss-outline btn-sm">Filter</button>
+            </form>
+          </div>
+          <div class="table-responsive">
+            <table class="table ss-table table-sm">
+              <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th><th>IP</th><th>Status</th><th>Details</th></tr></thead>
+              <tbody id="ad-audit-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAdmin()) {
+      UI.renderAppShell("admin", "Admin Control Center", "Role-protected user management, platform telemetry & audit logs");
+      let typeChart, riskChart;
+
+      async function loadOverview() {
+        const res = await Api.get("/admin/overview");
+        const m = res.data.metrics;
+        document.getElementById("ad-users").textContent = m.totalUsers;
+        document.getElementById("ad-scans").textContent = m.totalScans;
+        document.getElementById("ad-crit").textContent = m.criticalScans;
+        document.getElementById("ad-audits").textContent = m.totalAuditEvents;
+
+        Chart.defaults.color = "#91a2c4";
+        Chart.defaults.borderColor = "rgba(56,189,248,0.12)";
+        typeChart?.destroy();
+        typeChart = new Chart(document.getElementById("ad-type-chart"), {
+          type: "bar",
+          data: { labels: Object.keys(res.data.scansByType), datasets: [{ data: Object.values(res.data.scansByType), backgroundColor: ["#00e5ff", "#2e7bff", "#f59e0b", "#10f4a0"], borderRadius: 6 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+        });
+        riskChart?.destroy();
+        const rd = res.data.riskDistribution;
+        riskChart = new Chart(document.getElementById("ad-risk-chart"), {
+          type: "doughnut",
+          data: { labels: ["LOW", "MEDIUM", "HIGH", "CRITICAL"], datasets: [{ data: [rd.LOW, rd.MEDIUM, rd.HIGH, rd.CRITICAL], backgroundColor: ["#10f4a0", "#f59e0b", "#ef4444", "#ff2e5b"], borderWidth: 0 }] },
+          options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom" } } }
+        });
+      }
+
+      async function loadUsers(q = "") {
+        const res = await Api.get("/admin/users?size=25" + (q ? `&q=${encodeURIComponent(q)}` : ""));
+        const me = Auth.getUser();
+        document.getElementById("ad-users-body").innerHTML = res.data.items.map(u => `
+          <tr>
+            <td class="fw-semibold small">${UI.esc(u.fullName)}</td>
+            <td class="mono small">${UI.esc(u.email)}</td>
+            <td><span class="type-pill">${UI.esc(u.role)}</span></td>
+            <td>${u.enabled && !u.accountLocked ? '<span class="risk-badge risk-LOW">ACTIVE</span>' : '<span class="risk-badge risk-HIGH">' + (u.accountLocked ? 'LOCKED' : 'DISABLED') + '</span>'}</td>
+            <td class="small text-dim-ss text-nowrap">${UI.formatDate(u.lastLoginAt)}</td>
+            <td class="text-end text-nowrap">
+              ${u.id === me.id ? '<span class="small text-dim-ss">Current Admin</span>' : `
+                <button class="btn btn-sm btn-ss-outline py-0 px-2 me-1" data-toggle-en="${u.id}" data-val="${!u.enabled}">${u.enabled ? 'Disable' : 'Enable'}</button>
+                <button class="btn btn-sm btn-ss-outline py-0 px-2" data-toggle-lock="${u.id}" data-val="${!u.accountLocked}">${u.accountLocked ? 'Unlock' : 'Lock'}</button>
+              `}
+            </td>
+          </tr>`).join("");
+
+        document.querySelectorAll("[data-toggle-en]").forEach(btn => btn.addEventListener("click", async () => {
+          try {
+            await Api.patch(`/admin/users/${btn.dataset.toggleEn}`, { enabled: btn.dataset.val === "true" });
+            UI.toast("User status updated.", "success");
+            loadUsers(document.getElementById("user-q").value.trim());
+            loadAudits(document.getElementById("audit-q").value.trim());
+          } catch (err) { UI.toast(err.message, "error"); }
+        }));
+        document.querySelectorAll("[data-toggle-lock]").forEach(btn => btn.addEventListener("click", async () => {
+          try {
+            await Api.patch(`/admin/users/${btn.dataset.toggleLock}`, { locked: btn.dataset.val === "true" });
+            UI.toast("User lock state updated.", "success");
+            loadUsers(document.getElementById("user-q").value.trim());
+            loadAudits(document.getElementById("audit-q").value.trim());
+          } catch (err) { UI.toast(err.message, "error"); }
+        }));
+      }
+
+      async function loadAudits(q = "") {
+        const res = await Api.get("/admin/audit-logs?size=30" + (q ? `&q=${encodeURIComponent(q)}` : ""));
+        document.getElementById("ad-audit-body").innerHTML = res.data.items.map(a => `
+          <tr>
+            <td class="small text-dim-ss text-nowrap">${UI.formatDate(a.createdAt)}</td>
+            <td class="mono small">${UI.esc(a.actorEmail)}</td>
+            <td><span class="type-pill">${UI.esc(a.action)}</span></td>
+            <td class="mono small">${UI.esc(a.resourceType)}:${UI.esc(a.resourceId)}</td>
+            <td class="mono small text-dim-ss">${UI.esc(a.clientIp)}</td>
+            <td><span class="risk-badge ${a.status === 'SUCCESS' ? 'risk-LOW' : 'risk-HIGH'}">${UI.esc(a.status)}</span></td>
+            <td class="small text-muted-ss">${UI.esc(a.details)}</td>
+          </tr>`).join("");
+      }
+
+      document.getElementById("user-search-form").addEventListener("submit", e => { e.preventDefault(); loadUsers(document.getElementById("user-q").value.trim()); });
+      document.getElementById("audit-search-form").addEventListener("submit", e => { e.preventDefault(); loadAudits(document.getElementById("audit-q").value.trim()); });
+
+      Promise.all([loadOverview(), loadUsers(), loadAudits()]).catch(err => UI.toast(err.message, "error"));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+server:
+  port: ${SERVER_PORT:8088}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  servlet:
+    context-path: /
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
+spring:
+  application:
+    name: SCAMSHIELD
+  datasource:
+    url: ${DB_URL:jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:scamshield_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8}
+    username: ${DB_USERNAME:scamshield_user}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: ScamShieldPool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      initialization-fail-timeout: -1
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+  servlet:
+    multipart:
+      max-file-size: 6MB
+      max-request-size: 7MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+app:
+  name: SCAMSHIELD
+  tagline: "Think Before You Click. Stay One Step Ahead."
+  version: 1.0.0
+  base-url: ${SCAMSHIELD_BASE_URL:http://localhost:${SERVER_PORT:8088}}
+  cors-origins: ${SCAMSHIELD_CORS_ORIGINS:http://localhost:8088,http://127.0.0.1:8088}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  bootstrap:
+    admin-name: ${SCAMSHIELD_BOOTSTRAP_ADMIN_NAME:}
+    admin-email: ${SCAMSHIELD_BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${SCAMSHIELD_BOOTSTRAP_ADMIN_PASSWORD:}
+    setup-token: ${SCAMSHIELD_SETUP_TOKEN:}
+  intel:
+    virustotal-api-key: ${VIRUSTOTAL_API_KEY:}
+    google-safe-browsing-api-key: ${GOOGLE_SAFE_BROWSING_API_KEY:}
+    timeout-ms: 4500
+  upload:
+    max-qr-bytes: ${MAX_QR_UPLOAD_BYTES:5242880}
+  rate-limit:
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MIN:30}
+    scan-per-minute: ${RATE_LIMIT_SCAN_PER_MIN:60}
+    general-per-minute: ${RATE_LIMIT_GENERAL_PER_MIN:240}
+
+logging:
+  level:
+    root: INFO
+    com.scamshield: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

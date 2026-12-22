@@ -1,0 +1,76 @@
+package com.scamshield.controller;
+
+import com.scamshield.dto.auth.*;
+import com.scamshield.dto.common.ApiResponse;
+import com.scamshield.security.UserPrincipal;
+import com.scamshield.service.AuditLogService;
+import com.scamshield.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService authService;
+    private final AuditLogService auditLogService;
+
+    public AuthController(AuthService authService, AuditLogService auditLogService) {
+        this.authService = authService;
+        this.auditLogService = auditLogService;
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request,
+                                                              HttpServletRequest httpReq) {
+        AuthResponse response = authService.register(request, httpReq.getRemoteAddr());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Account created successfully.", response));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request,
+                                                           HttpServletRequest httpReq) {
+        AuthResponse response = authService.login(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("Signed in successfully.", response));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(@AuthenticationPrincipal UserPrincipal principal,
+                                                    HttpServletRequest httpReq) {
+        if (principal != null) {
+            auditLogService.log(principal.getId(), principal.getEmail(), "USER_LOGOUT",
+                    "USER", String.valueOf(principal.getId()), httpReq.getRemoteAddr(), "SUCCESS", "User signed out.");
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Signed out successfully.", null));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> me(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+                "id", principal.getId(),
+                "fullName", principal.getFullName(),
+                "email", principal.getEmail(),
+                "role", principal.getRoleName()
+        )));
+    }
+
+    @GetMapping("/setup-status")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> setupStatus() {
+        return ResponseEntity.ok(ApiResponse.ok(authService.getSetupStatus()));
+    }
+
+    @PostMapping("/setup-admin")
+    public ResponseEntity<ApiResponse<AuthResponse>> setupAdmin(@Valid @RequestBody AdminSetupRequest request,
+                                                                HttpServletRequest httpReq) {
+        AuthResponse response = authService.setupInitialAdmin(request, httpReq.getRemoteAddr());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Initial administrator created.", response));
+    }
+}

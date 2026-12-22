@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Threat Intelligence Center — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div id="intel-alert" class="alert alert-warning d-none py-2 small"></div>
+
+        <!-- External API Provider Status -->
+        <div class="ss-card p-4 mb-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="h6 fw-bold mb-0 text-uppercase" style="letter-spacing:0.07em;">External Threat Intelligence Integrations</h2>
+              <div class="small text-muted-ss" id="intel-notice">Checking provider configuration…</div>
+            </div>
+            <span class="type-pill" id="intel-mode-pill">CHECKING…</span>
+          </div>
+          <div class="row g-3" id="providers-row"></div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-lg-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">Total Platform Scans</div><div class="ss-kpi-value tabular" id="ti-total">—</div></div></div>
+          <div class="col-6 col-lg-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">Critical Alerts</div><div class="ss-kpi-value tabular" style="color:var(--ss-critical);" id="ti-crit">—</div></div></div>
+          <div class="col-6 col-lg-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">High-Risk Alerts</div><div class="ss-kpi-value tabular" style="color:var(--ss-red);" id="ti-high">—</div></div></div>
+          <div class="col-6 col-lg-3"><div class="ss-card ss-kpi"><div class="ss-kpi-label mb-1">High/Critical Rate</div><div class="ss-kpi-value tabular text-cyan" id="ti-rate">—</div></div></div>
+        </div>
+
+        <div class="row g-4 mb-4">
+          <div class="col-lg-8">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-1">14-Day Threat Trend (Local DB Telemetry)</h2>
+              <div class="small text-dim-ss mb-3">Computed strictly from real stored SCAMSHIELD scan records</div>
+              <div style="height:260px;"><canvas id="ti-trend-chart"></canvas></div>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Top Triggered Rules</h2>
+              <div id="top-rules-list" class="d-grid gap-2 small"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-lg-6">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Analyzed Domain Intelligence</h2>
+              <div class="table-responsive">
+                <table class="table ss-table table-sm">
+                  <thead><tr><th>Domain</th><th>Scans</th><th>Avg</th><th>Peak</th></tr></thead>
+                  <tbody id="ti-domains"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Recent High &amp; Critical Detections</h2>
+              <div class="table-responsive">
+                <table class="table ss-table table-sm">
+                  <thead><tr><th>Scan ID</th><th>Type</th><th>Host</th><th>Score</th><th>Risk</th></tr></thead>
+                  <tbody id="ti-recent"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAuth()) {
+      UI.renderAppShell("threat-intel", "Threat Intelligence Center", "Database-backed threat telemetry & external reputation API status");
+      let trendChart;
+
+      Api.get("/intel/overview").then(res => {
+        const d = res.data;
+        const ext = d.externalProviders;
+        document.getElementById("intel-mode-pill").textContent = ext.mode.replaceAll("_", " ");
+        document.getElementById("intel-notice").textContent = d.dataSourceNotice;
+        document.getElementById("providers-row").innerHTML = ext.providers.map(p => `
+          <div class="col-md-6">
+            <div class="ss-card-inner p-3 h-100">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-semibold small">${UI.esc(p.name)}</span>
+                <span class="risk-badge ${p.configured ? 'risk-LOW' : 'risk-MEDIUM'}">${p.configured ? 'CONFIGURED' : 'UNAVAILABLE'}</span>
+              </div>
+              <div class="small text-muted-ss mb-1">${UI.esc(p.note)}</div>
+              <div class="mono text-dim-ss" style="font-size:0.72rem;">Env variable: ${UI.esc(p.envVar)}</div>
+            </div>
+          </div>`).join("");
+
+        document.getElementById("ti-total").textContent = d.stats.totalScans;
+        document.getElementById("ti-crit").textContent = d.stats.critical;
+        document.getElementById("ti-high").textContent = d.stats.high;
+        document.getElementById("ti-rate").textContent = d.stats.threatRatePercent + "%";
+
+        Chart.defaults.color = "#91a2c4";
+        Chart.defaults.borderColor = "rgba(56,189,248,0.12)";
+        trendChart?.destroy();
+        trendChart = new Chart(document.getElementById("ti-trend-chart"), {
+          type: "bar",
+          data: {
+            labels: d.trends.labels,
+            datasets: [
+              { label: "Total Scans", data: d.trends.totals, backgroundColor: "rgba(0,229,255,0.45)", borderRadius: 4 },
+              { label: "High/Critical", data: d.trends.highRisk, backgroundColor: "rgba(255,46,91,0.8)", borderRadius: 4 }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+        });
+
+        document.getElementById("top-rules-list").innerHTML = d.topTriggeredRules.length
+          ? d.topTriggeredRules.map(r => `<div class="ss-card-inner p-2 px-3 d-flex justify-content-between align-items-center gap-2"><div class="text-truncate"><div class="fw-semibold text-truncate">${UI.esc(r.title)}</div><div class="mono text-dim-ss" style="font-size:0.7rem;">${UI.esc(r.ruleCode)}</div></div><span class="badge bg-dark border border-info text-cyan">${UI.esc(r.hits)}</span></div>`).join("")
+          : `<div class="text-muted-ss">No rule triggers recorded yet.</div>`;
+
+        document.getElementById("ti-domains").innerHTML = d.topDomains.length
+          ? d.topDomains.map(dm => `<tr><td class="mono small text-break">${UI.esc(dm.domain)}</td><td class="tabular">${UI.esc(dm.scanCount)}</td><td class="tabular">${UI.esc(dm.avgRiskScore)}</td><td class="tabular fw-bold" style="color:${dm.maxRiskScore>=80?'var(--ss-critical)':dm.maxRiskScore>=60?'var(--ss-red)':'var(--ss-text)'};">${UI.esc(dm.maxRiskScore)}</td></tr>`).join("")
+          : `<tr><td colspan="4" class="text-center text-muted-ss py-3">No domains analyzed yet.</td></tr>`;
+
+        document.getElementById("ti-recent").innerHTML = d.recentHighRisk.length
+          ? d.recentHighRisk.map(s => `<tr><td class="mono small text-cyan">${UI.esc(s.scanReference)}</td><td><span class="type-pill">${UI.esc(s.scanType)}</span></td><td class="mono small text-truncate" style="max-width:140px;">${UI.esc(s.domain)}</td><td class="tabular fw-bold">${UI.esc(s.riskScore)}</td><td>${UI.riskBadge(s.riskLevel)}</td></tr>`).join("")
+          : `<tr><td colspan="5" class="text-center text-muted-ss py-3">No high-risk detections yet.</td></tr>`;
+      }).catch(err => {
+        const a = document.getElementById("intel-alert");
+        a.classList.remove("d-none");
+        a.textContent = err.message || "Failed to load threat intelligence.";
+      });
+    }
+  </script>
+</body>
+</html>

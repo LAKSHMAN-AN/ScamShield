@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div id="ss-navbar-slot"></div>
+
+  <main class="container py-5" style="min-height: calc(100vh - 76px); display:flex; align-items:center; justify-content:center;">
+    <div class="ss-card p-4 p-md-5 w-100 fade-in" style="max-width:490px;">
+      <div class="text-center mb-4">
+        <img src="/img/scamshield-logo.svg" width="52" height="52" alt="SCAMSHIELD" class="mb-2">
+        <h1 class="h4 fw-bold mb-1">Create Your SCAMSHIELD Account</h1>
+        <p class="small text-muted-ss mb-0">Start analyzing suspicious links, SMS, emails &amp; QR codes.</p>
+      </div>
+
+      <div id="reg-alert" class="alert alert-danger d-none py-2 small"></div>
+
+      <form id="register-form" novalidate>
+        <div class="mb-3">
+          <label class="ss-label" for="fullName">Full Name</label>
+          <input type="text" class="form-control ss-input" id="fullName" placeholder="Alex Mercer" required>
+        </div>
+        <div class="mb-3">
+          <label class="ss-label" for="email">Email Address</label>
+          <input type="email" class="form-control ss-input" id="email" placeholder="alex@example.com" required>
+        </div>
+        <div class="mb-3">
+          <label class="ss-label" for="organization">Organization / College <span class="text-dim-ss fw-normal">(Optional)</span></label>
+          <input type="text" class="form-control ss-input" id="organization" placeholder="Cybersecurity Lab">
+        </div>
+        <div class="mb-2">
+          <label class="ss-label" for="password">Password</label>
+          <input type="password" class="form-control ss-input" id="password" placeholder="At least 8 characters" required minlength="8">
+        </div>
+        <div class="mb-4">
+          <div class="ss-gauge-track mb-1" style="height:6px;"><div id="pw-bar" class="ss-gauge-fill gauge-LOW" style="width:0%;"></div></div>
+          <div id="pw-label" class="text-dim-ss" style="font-size:0.75rem;">Use 8+ chars with uppercase, numbers &amp; symbols for stronger security.</div>
+        </div>
+        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-3" id="reg-btn">
+          Create Free Account
+        </button>
+      </form>
+
+      <div class="text-center small text-muted-ss">
+        Already registered? <a href="/login" class="text-cyan text-decoration-none fw-semibold">Sign In</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    UI.renderPublicNavbar("/register");
+    if (Auth.isAuthenticated()) window.location.replace("/dashboard");
+
+    const pwInput = document.getElementById("password");
+    const pwBar = document.getElementById("pw-bar");
+    const pwLabel = document.getElementById("pw-label");
+    pwInput.addEventListener("input", () => {
+      const v = pwInput.value;
+      let score = 0;
+      if (v.length >= 8) score += 30;
+      if (v.length >= 12) score += 15;
+      if (/[A-Z]/.test(v)) score += 15;
+      if (/[0-9]/.test(v)) score += 20;
+      if (/[^A-Za-z0-9]/.test(v)) score += 20;
+      pwBar.style.width = `${score}%`;
+      pwBar.className = "ss-gauge-fill " + (score >= 80 ? "gauge-LOW" : score >= 50 ? "gauge-MEDIUM" : "gauge-HIGH");
+      pwLabel.textContent = score >= 80 ? "Strong password" : score >= 50 ? "Moderate password — add symbols or length" : "Weak password";
+    });
+
+    document.getElementById("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById("reg-alert");
+      alertBox.classList.add("d-none");
+      const btn = document.getElementById("reg-btn");
+      const fullName = document.getElementById("fullName").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const organization = document.getElementById("organization").value.trim();
+      const password = pwInput.value;
+
+      if (fullName.length < 2 || !email || password.length < 8) {
+        alertBox.classList.remove("d-none");
+        alertBox.textContent = "Please fill in your name, a valid email, and a password of at least 8 characters.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Creating Account…";
+      try {
+        const res = await Api.post("/auth/register", { fullName, email, password, organization });
+        Auth.setSession(res.data.token, res.data.user);
+        UI.toast("Account created! Welcome to SCAMSHIELD.", "success");
+        window.location.href = "/dashboard";
+      } catch (err) {
+        alertBox.classList.remove("d-none");
+        alertBox.textContent = err.message || "Registration failed. Please try again.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Create Free Account";
+      }
+    });
+  </script>
+</body>
+</html>

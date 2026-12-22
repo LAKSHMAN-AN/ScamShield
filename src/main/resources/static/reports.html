@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Reports — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div class="ss-card p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <h2 class="h5 fw-bold mb-1">Generated PDF Security Reports</h2>
+            <p class="small text-muted-ss mb-0">Branded Apache PDFBox reports containing SCAMSHIELD branding, scan ID, risk score, indicators, explainer &amp; recommendations.</p>
+          </div>
+          <a href="/history" class="btn btn-ss-primary btn-sm">Generate Report From Scan History</a>
+        </div>
+
+        <div class="ss-card p-4">
+          <div class="table-responsive">
+            <table class="table ss-table">
+              <thead><tr><th>Report ID</th><th>Scan ID</th><th>Type</th><th>Target</th><th>Risk</th><th>Size</th><th>Downloads</th><th>Generated</th><th class="text-end">Actions</th></tr></thead>
+              <tbody id="rep-body"><tr><td colspan="9" class="text-center text-muted-ss py-4">Loading reports…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAuth()) {
+      UI.renderAppShell("reports", "Security Reports", "Download and manage your branded PDF fraud intelligence reports");
+      async function loadReports() {
+        try {
+          const res = await Api.get("/reports?page=0&size=25");
+          const items = res.data.items;
+          const body = document.getElementById("rep-body");
+          if (!items.length) {
+            body.innerHTML = `<tr><td colspan="9" class="text-center text-muted-ss py-4">No PDF reports generated yet. Open any scan result or Scan History and click <strong>Download PDF Report</strong>.</td></tr>`;
+            return;
+          }
+          body.innerHTML = items.map(r => `
+            <tr>
+              <td class="mono small text-cyan">${UI.esc(r.reportReference)}</td>
+              <td class="mono small">${UI.esc(r.scanReference)}</td>
+              <td><span class="type-pill">${UI.esc(r.scanType)}</span></td>
+              <td class="small text-truncate" style="max-width:200px;">${UI.esc(r.targetPreview)}</td>
+              <td>${UI.riskBadge(r.riskLevel)}</td>
+              <td class="small mono">${(r.fileSizeBytes / 1024).toFixed(1)} KB</td>
+              <td class="small tabular">${UI.esc(r.downloadCount)}</td>
+              <td class="small text-dim-ss text-nowrap">${UI.formatDate(r.generatedAt)}</td>
+              <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-ss-primary py-1 px-2 me-1" data-dl="${r.scanId}" data-ref="${UI.esc(r.scanReference)}">Download</button>
+                <button class="btn btn-sm btn-ss-danger py-1 px-2" data-del="${r.id}">Remove</button>
+              </td>
+            </tr>`).join("");
+          body.querySelectorAll("[data-dl]").forEach(btn => btn.addEventListener("click", async () => {
+            await UI.downloadPdf(btn.dataset.dl, btn.dataset.ref);
+            loadReports();
+          }));
+          body.querySelectorAll("[data-del]").forEach(btn => btn.addEventListener("click", async () => {
+            try {
+              await Api.del(`/reports/${btn.dataset.del}`);
+              UI.toast("Report entry removed.", "success");
+              loadReports();
+            } catch (err) { UI.toast(err.message, "error"); }
+          }));
+        } catch (err) {
+          UI.toast(err.message || "Unable to load reports.", "error");
+        }
+      }
+      loadReports();
+    }
+  </script>
+</body>
+</html>

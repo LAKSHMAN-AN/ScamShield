@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SOC Dashboard — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div id="dash-alert" class="alert alert-warning d-none py-2 small"></div>
+
+        <!-- Quick Scan Launcher Bar -->
+        <div class="ss-card p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div class="small fw-semibold text-muted-ss text-uppercase" style="letter-spacing:0.06em;">Quick Threat Scan</div>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="/url-scanner" class="btn btn-ss-primary btn-sm">Scan URL</a>
+            <a href="/sms-detector" class="btn btn-ss-outline btn-sm">Analyze SMS</a>
+            <a href="/email-detector" class="btn btn-ss-outline btn-sm">Check Email</a>
+            <a href="/qr-scanner" class="btn btn-ss-outline btn-sm">Scan QR Image</a>
+          </div>
+        </div>
+
+        <!-- KPI Row -->
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="d-flex justify-content-between align-items-start mb-2"><span class="ss-kpi-label">Total Scans</span><span class="ss-kpi-icon">◎</span></div><div class="ss-kpi-value tabular" id="kpi-total">—</div><div class="small text-dim-ss mt-1">All recorded DB scans</div></div></div>
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="d-flex justify-content-between align-items-start mb-2"><span class="ss-kpi-label">Low-Risk URLs</span><span class="ss-kpi-icon" style="color:var(--ss-green);border-color:rgba(16,244,160,0.3);background:rgba(16,244,160,0.1);">✓</span></div><div class="ss-kpi-value tabular text-neon-green" id="kpi-safe-urls">—</div><div class="small text-dim-ss mt-1">No major red flags</div></div></div>
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="d-flex justify-content-between align-items-start mb-2"><span class="ss-kpi-label">Suspicious URLs</span><span class="ss-kpi-icon" style="color:var(--ss-amber);border-color:rgba(245,158,11,0.3);background:rgba(245,158,11,0.1);">!</span></div><div class="ss-kpi-value tabular" style="color:var(--ss-amber);" id="kpi-susp-urls">—</div><div class="small text-dim-ss mt-1">Medium / High / Critical</div></div></div>
+          <div class="col-6 col-xl-3"><div class="ss-card ss-kpi"><div class="d-flex justify-content-between align-items-start mb-2"><span class="ss-kpi-label">Critical Threats</span><span class="ss-kpi-icon" style="color:var(--ss-critical);border-color:rgba(255,46,91,0.35);background:rgba(255,46,91,0.12);">⚠</span></div><div class="ss-kpi-value tabular" style="color:var(--ss-critical);" id="kpi-critical">—</div><div class="small text-dim-ss mt-1">Score 80–100 alerts</div></div></div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row g-4 mb-4">
+          <div class="col-lg-8">
+            <div class="ss-card p-4 h-100">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                  <h2 class="h6 fw-bold mb-0">Weekly Scan Analytics (7 Days)</h2>
+                  <div class="small text-dim-ss">Total scans vs. High/Critical alerts from your database history</div>
+                </div>
+              </div>
+              <div style="height:260px;"><canvas id="chart-weekly"></canvas></div>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <div class="ss-card p-4 h-100 d-flex flex-column justify-content-between">
+              <div>
+                <h2 class="h6 fw-bold mb-1">Personal Awareness Score</h2>
+                <div class="small text-dim-ss mb-3">Educational engagement metric (not a device security guarantee)</div>
+                <div class="d-flex align-items-center gap-3 mb-3">
+                  <div class="display-5 fw-bold tabular text-cyan" id="aware-score">—</div>
+                  <div>
+                    <div class="fw-semibold" id="aware-tier">—</div>
+                    <div class="small text-dim-ss">/ 100 points</div>
+                  </div>
+                </div>
+                <div class="ss-gauge-track mb-3"><div id="aware-bar" class="ss-gauge-fill gauge-LOW" style="width:0%;"></div></div>
+                <div class="small text-muted-ss d-grid gap-1" id="aware-breakdown"></div>
+              </div>
+              <div class="small text-dim-ss border-top border-secondary border-opacity-25 pt-2 mt-3" id="aware-method"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+          <div class="col-lg-5">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Risk Level Distribution</h2>
+              <div style="height:240px;"><canvas id="chart-risk"></canvas></div>
+            </div>
+          </div>
+          <div class="col-lg-7">
+            <div class="ss-card p-4 h-100">
+              <h2 class="h6 fw-bold mb-3">Threat Category Breakdown</h2>
+              <div style="height:240px;"><canvas id="chart-categories"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Activity Table -->
+        <div class="ss-card p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h6 fw-bold mb-0">Recent Scan Activity</h2>
+            <a href="/history" class="btn btn-ss-outline btn-sm">View Full History</a>
+          </div>
+          <div class="table-responsive">
+            <table class="table ss-table">
+              <thead><tr><th>Scan ID</th><th>Type</th><th>Target</th><th>Category</th><th>Score</th><th>Risk</th><th>Date</th></tr></thead>
+              <tbody id="recent-body"><tr><td colspan="7" class="text-center text-muted-ss py-4">Loading scan records…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAuth()) {
+      UI.renderAppShell("dashboard", "SOC Dashboard", "Live analytics & personal cyber protection overview");
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("denied") === "admin") {
+        const a = document.getElementById("dash-alert");
+        a.classList.remove("d-none");
+        a.textContent = "Administrator privileges are required to view the Admin Control Center.";
+      }
+
+      let weeklyChart, riskChart, catChart;
+
+      async function loadDashboard() {
+        try {
+          const res = await Api.get("/dashboard");
+          const d = res.data;
+          document.getElementById("kpi-total").textContent = d.kpis.totalScans;
+          document.getElementById("kpi-safe-urls").textContent = d.kpis.safeUrls;
+          document.getElementById("kpi-susp-urls").textContent = d.kpis.suspiciousUrls;
+          document.getElementById("kpi-critical").textContent = d.kpis.criticalThreats;
+
+          const aw = d.securityAwareness;
+          document.getElementById("aware-score").textContent = aw.score;
+          document.getElementById("aware-tier").textContent = aw.tier;
+          document.getElementById("aware-bar").style.width = `${aw.score}%`;
+          document.getElementById("aware-breakdown").innerHTML = `
+            <div class="d-flex justify-content-between"><span>Verification habits</span><span class="mono">${aw.habitPoints}/40</span></div>
+            <div class="d-flex justify-content-between"><span>Scanner breadth</span><span class="mono">${aw.breadthPoints}/40</span></div>
+            <div class="d-flex justify-content-between"><span>Reports documented</span><span class="mono">${aw.reportPoints}/20</span></div>`;
+          document.getElementById("aware-method").textContent = aw.methodology;
+
+          // Charts
+          Chart.defaults.color = "#91a2c4";
+          Chart.defaults.borderColor = "rgba(56,189,248,0.12)";
+
+          weeklyChart?.destroy();
+          weeklyChart = new Chart(document.getElementById("chart-weekly"), {
+            type: "line",
+            data: {
+              labels: d.weeklyAnalytics.labels,
+              datasets: [
+                { label: "Total Scans", data: d.weeklyAnalytics.totals, borderColor: "#00e5ff", backgroundColor: "rgba(0,229,255,0.15)", fill: true, tension: 0.35 },
+                { label: "High / Critical", data: d.weeklyAnalytics.threats, borderColor: "#ff2e5b", backgroundColor: "rgba(255,46,91,0.12)", fill: true, tension: 0.35 }
+              ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+          });
+
+          riskChart?.destroy();
+          const rd = d.riskDistribution;
+          riskChart = new Chart(document.getElementById("chart-risk"), {
+            type: "doughnut",
+            data: {
+              labels: ["Low", "Medium", "High", "Critical"],
+              datasets: [{ data: [rd.LOW || 0, rd.MEDIUM || 0, rd.HIGH || 0, rd.CRITICAL || 0], backgroundColor: ["#10f4a0", "#f59e0b", "#ef4444", "#ff2e5b"], borderWidth: 0 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "66%", plugins: { legend: { position: "bottom" } } }
+          });
+
+          catChart?.destroy();
+          const cats = d.categories.length ? d.categories : [{ category: "No scans yet", count: 0 }];
+          catChart = new Chart(document.getElementById("chart-categories"), {
+            type: "bar",
+            data: {
+              labels: cats.map(c => c.category.length > 24 ? c.category.slice(0, 22) + "…" : c.category),
+              datasets: [{ label: "Scans", data: cats.map(c => c.count), backgroundColor: "rgba(46,123,255,0.75)", borderColor: "#00e5ff", borderWidth: 1, borderRadius: 6 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+          });
+
+          const tbody = document.getElementById("recent-body");
+          if (!d.recentActivity.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted-ss py-4">No scans yet. Try scanning a URL, SMS, email, or QR code above!</td></tr>`;
+          } else {
+            tbody.innerHTML = d.recentActivity.map(s => `
+              <tr>
+                <td class="mono small text-cyan">${UI.esc(s.scanReference)}</td>
+                <td><span class="type-pill">${UI.esc(s.scanType)}</span></td>
+                <td class="small text-truncate" style="max-width:220px;">${UI.esc(s.targetPreview)}</td>
+                <td class="small text-muted-ss">${UI.esc(s.threatCategory)}</td>
+                <td class="fw-bold tabular">${UI.esc(s.riskScore)}/100</td>
+                <td>${UI.riskBadge(s.riskLevel)}</td>
+                <td class="small text-dim-ss text-nowrap">${UI.formatDate(s.createdAt)}</td>
+              </tr>`).join("");
+          }
+        } catch (err) {
+          const a = document.getElementById("dash-alert");
+          a.classList.remove("d-none");
+          a.textContent = err.message || "Unable to load dashboard analytics.";
+        }
+      }
+      loadDashboard();
+    }
+  </script>
+</body>
+</html>

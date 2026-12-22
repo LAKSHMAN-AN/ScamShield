@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>URL Threat Scanner — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div class="ss-card p-4 mb-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="h5 fw-bold mb-1">Analyze a Suspicious URL</h2>
+              <p class="small text-muted-ss mb-0">Safe metadata &amp; heuristic inspection only. <strong>SCAMSHIELD never visits, executes, or follows submitted links.</strong></p>
+            </div>
+            <span class="risk-badge risk-LOW">OFFLINE SAFE MODE</span>
+          </div>
+
+          <form id="url-form" class="mb-3">
+            <label class="ss-label" for="url-input">Target Website Address</label>
+            <div class="input-group input-group-lg">
+              <input type="text" class="form-control ss-input mono" id="url-input" placeholder="https://example.com or paste suspicious link" required>
+              <button type="submit" class="btn btn-ss-primary px-4" id="scan-btn">Analyze URL</button>
+            </div>
+          </form>
+
+          <div class="d-flex flex-wrap gap-2 align-items-center small">
+            <span class="text-dim-ss">Try safe test examples:</span>
+            <button type="button" class="btn btn-sm btn-ss-outline py-1" data-sample="http://secure-verify-paypal.login-check.xyz/account/update?redirect=http://evil.top">Lookalike Phishing</button>
+            <button type="button" class="btn btn-sm btn-ss-outline py-1" data-sample="http://192.168.10.22/bank/login%20verify%252f">IP + Encoding</button>
+            <button type="button" class="btn btn-sm btn-ss-outline py-1" data-sample="https://bit.ly/urgent-kyc-update">Shortener</button>
+            <button type="button" class="btn btn-sm btn-ss-outline py-1" data-sample="https://docs.github.com/en/get-started">Clean HTTPS</button>
+          </div>
+        </div>
+
+        <div id="url-error" class="alert alert-danger d-none py-2 small"></div>
+        <div id="url-loader" class="ss-scan-loader d-none mb-4">
+          <div class="ss-radar-ring"></div>
+          <div class="fw-semibold text-cyan">Running 10+ URL Threat Intelligence Checks…</div>
+          <div class="small text-dim-ss">Domain parsing · Subdomain depth · Brand spoofing · Encoding · Reputation check</div>
+        </div>
+        <div id="url-result"></div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAuth()) {
+      UI.renderAppShell("url-scanner", "URL Threat Intelligence Scanner", "Explainable link analysis without visiting the destination");
+
+      document.querySelectorAll("[data-sample]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("url-input").value = btn.dataset.sample;
+        });
+      });
+
+      document.getElementById("url-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const url = document.getElementById("url-input").value.trim();
+        const errEl = document.getElementById("url-error");
+        const loader = document.getElementById("url-loader");
+        const resultEl = document.getElementById("url-result");
+        const btn = document.getElementById("scan-btn");
+
+        errEl.classList.add("d-none");
+        resultEl.innerHTML = "";
+        loader.classList.remove("d-none");
+        btn.disabled = true;
+
+        try {
+          const res = await Api.post("/scans/url", { url });
+          UI.renderScanResult(resultEl, res.data);
+          UI.toast("URL scan complete and saved to history.", "success");
+        } catch (err) {
+          errEl.classList.remove("d-none");
+          errEl.textContent = err.message || "Failed to analyze URL.";
+        } finally {
+          loader.classList.add("d-none");
+          btn.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

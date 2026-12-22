@@ -1,0 +1,27 @@
+# Build artifacts
+target/
+*.jar
+*.war
+*.class
+
+# Secrets & local environment
+.env
+.env.local
+*.pem
+*.key
+
+# Runtime state & logs
+logs/
+*.log
+*.pid
+.scamshield.pid
+backups/
+*.sql.bak
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Email Phishing Detector — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div class="ss-shell">
+    <div id="ss-sidebar-slot"></div>
+    <div class="ss-main">
+      <div id="ss-topbar-slot"></div>
+      <main class="ss-content">
+        <div class="ss-card p-4 mb-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="h5 fw-bold mb-1">Email Phishing Detector</h2>
+              <p class="small text-muted-ss mb-0">Inspects pasted email text, sender claims, urgency, credential/payment requests, mentioned attachment names, and embedded URLs. <strong>Does not inspect raw attachment binaries.</strong></p>
+            </div>
+            <button type="button" class="btn btn-sm btn-ss-outline" id="load-email-sample">Load Phishing Sample</button>
+          </div>
+
+          <form id="email-form">
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="ss-label" for="email-sender">From / Sender Claim</label>
+                <input type="text" class="form-control ss-input" id="email-sender" placeholder="e.g., PayPal Security <alerts-verify@gmail.com>">
+              </div>
+              <div class="col-md-6">
+                <label class="ss-label" for="email-subject">Email Subject</label>
+                <input type="text" class="form-control ss-input" id="email-subject" placeholder="e.g., Urgent: Password Expiry Notice">
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="ss-label" for="email-body">Email Body Content</label>
+              <textarea class="form-control ss-textarea" id="email-body" rows="6" placeholder="Paste the full email text here…" required></textarea>
+            </div>
+            <div class="mb-3">
+              <label class="ss-label" for="email-attachments">Mentioned Attachments <span class="text-dim-ss fw-normal">(Optional filenames referenced in text)</span></label>
+              <input type="text" class="form-control ss-input mono" id="email-attachments" placeholder="e.g., overdue-invoice.html, receipt.zip">
+            </div>
+            <button type="submit" class="btn btn-ss-primary px-4" id="email-btn">Run Phishing Analysis</button>
+          </form>
+        </div>
+
+        <div id="email-error" class="alert alert-danger d-none py-2 small"></div>
+        <div id="email-loader" class="ss-scan-loader d-none mb-4">
+          <div class="ss-radar-ring"></div>
+          <div class="fw-semibold text-cyan">Analyzing Email Content &amp; Defanged Embedded Links…</div>
+        </div>
+        <div id="email-result"></div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    if (Auth.requireAuth()) {
+      UI.renderAppShell("email-detector", "Email Phishing Detector", "Detect impersonation, credential lures, urgency & embedded links");
+
+      document.getElementById("load-email-sample").addEventListener("click", () => {
+        document.getElementById("email-sender").value = "IT Support & Payroll <payroll-verify-desk@gmail.com>";
+        document.getElementById("email-subject").value = "Action Required: Corporate Password Expires Today";
+        document.getElementById("email-body").value = "Dear Employee,\n\nYour account will be suspended within 24 hours unless you verify your identity and reset your password immediately.\n\nPlease sign in here: http://secure-mail-reset.top/login and review the attached invoice.html.\nIf you have an overdue payment, arrange a wire transfer today.";
+        document.getElementById("email-attachments").value = "invoice.html";
+      });
+
+      document.getElementById("email-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById("email-error");
+        const loader = document.getElementById("email-loader");
+        const resultEl = document.getElementById("email-result");
+        const btn = document.getElementById("email-btn");
+        errEl.classList.add("d-none");
+        resultEl.innerHTML = "";
+        loader.classList.remove("d-none");
+        btn.disabled = true;
+        try {
+          const res = await Api.post("/scans/email", {
+            sender: document.getElementById("email-sender").value.trim(),
+            subject: document.getElementById("email-subject").value.trim(),
+            body: document.getElementById("email-body").value.trim(),
+            mentionedAttachments: document.getElementById("email-attachments").value.trim()
+          });
+          UI.renderScanResult(resultEl, res.data);
+          UI.toast("Email phishing report saved to history.", "success");
+        } catch (err) {
+          errEl.classList.remove("d-none");
+          errEl.textContent = err.message || "Failed to analyze email.";
+        } finally {
+          loader.classList.add("d-none");
+          btn.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

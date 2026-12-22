@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>About &amp; Security Awareness — SCAMSHIELD</title>
+  <link rel="icon" type="image/svg+xml" href="/img/scamshield-logo.svg">
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/scamshield.css">
+</head>
+<body>
+  <div id="ss-navbar-slot"></div>
+
+  <main class="container py-5">
+    <div class="ss-card p-4 p-lg-5 mb-4">
+      <span class="type-pill mb-2">ABOUT &amp; AWARENESS</span>
+      <h1 class="h2 fw-bold mb-2">Think Before You Click. Stay One Step Ahead.</h1>
+      <p class="text-muted-ss mb-0" style="max-width:780px;">
+        SCAMSHIELD is a transparent, explainable cyber fraud detection and education platform built with Java 21, Spring Boot, Spring Security (JWT + BCrypt + RBAC), MySQL, Flyway, ZXing, Apache PDFBox, Bootstrap 5, and Chart.js.
+      </p>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-lg-6">
+        <div class="ss-card p-4 h-100">
+          <h2 class="h5 fw-bold text-cyan mb-3">Our Safety &amp; Honesty Principles</h2>
+          <ul class="small text-muted-ss d-grid gap-2 mb-0 ps-3">
+            <li><strong class="text-light">Zero Active Visiting:</strong> SCAMSHIELD never opens, fetches, renders, or follows suspicious URLs or QR destinations.</li>
+            <li><strong class="text-light">Heuristic Transparency:</strong> Scores (0–100) are explainable rule-based assessments—NOT statistically validated probabilities or 100% safety guarantees.</li>
+            <li><strong class="text-light">No Fabricated Live Feeds:</strong> External API verdicts (VirusTotal, Google Safe Browsing) only appear when valid API keys are configured in <code>.env</code>.</li>
+            <li><strong class="text-light">Attachment Honesty:</strong> The email analyzer inspects pasted text mentions only and never claims to scan raw binary attachments.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="ss-card p-4 h-100">
+          <h2 class="h5 fw-bold text-neon-green mb-3">Top 6 Phishing Red Flags</h2>
+          <ul class="small text-muted-ss d-grid gap-2 mb-0 ps-3">
+            <li><strong class="text-light">Artificial Urgency:</strong> "Account blocked in 2 hours!" or "Final warning!"</li>
+            <li><strong class="text-light">OTP / PIN Requests:</strong> Banks never ask for OTPs, CVVs, or UPI PINs to receive money.</li>
+            <li><strong class="text-light">Misleading Subdomains:</strong> <code>paypal.com.login-check.xyz</code> belongs to <code>login-check.xyz</code>, not PayPal.</li>
+            <li><strong class="text-light">Shortened Links &amp; Blind QRs:</strong> Always inspect where a link or sticker leads before tapping or paying.</li>
+            <li><strong class="text-light">Free Email Claims:</strong> "IT Support" or "Bank Security" sending from <code>@gmail.com</code>.</li>
+            <li><strong class="text-light">Too-Good-To-Be-True Lures:</strong> Unexpected lottery prizes or daily-payout simple-task jobs.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="ss-card p-4 mb-4">
+      <h2 class="h5 fw-bold mb-3">Safe Daily Cyber Hygiene Checklist</h2>
+      <div class="row g-3 small">
+        <div class="col-md-4"><div class="ss-card-inner p-3 h-100"><strong class="text-cyan d-block mb-1">1. Enable MFA Everywhere</strong>Use an authenticator app or hardware key for email, banking, and GitHub accounts.</div></div>
+        <div class="col-md-4"><div class="ss-card-inner p-3 h-100"><strong class="text-cyan d-block mb-1">2. Verify Out-of-Band</strong>When a text claims an emergency, close it and call the official number printed on your card.</div></div>
+        <div class="col-md-4"><div class="ss-card-inner p-3 h-100"><strong class="text-cyan d-block mb-1">3. Keep Software Updated</strong>Install OS, browser, and mobile security patches promptly to close known vulnerabilities.</div></div>
+      </div>
+    </div>
+
+    <div class="text-center">
+      <a href="/dashboard" class="btn btn-ss-primary px-4 me-2">Open SOC Dashboard</a>
+      <a href="/" class="btn btn-ss-outline px-4">Back to Home</a>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>UI.renderPublicNavbar("/about");</script>
+</body>
+</html>
