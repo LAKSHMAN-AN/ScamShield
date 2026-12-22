@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.local
+.vscode
+.idea
+target
+logs
+backups
+*.pid
+.scamshield.pid
+*.log
+.DS_Store
+docs
+README.md

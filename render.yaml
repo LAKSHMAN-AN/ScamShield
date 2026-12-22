@@ -1,0 +1,26 @@
+# Render Blueprint for SCAMSHIELD (connect with a managed MySQL DB such as Aiven or TiDB Cloud)
+services:
+  - type: web
+    name: scamshield
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SERVER_ADDRESS
+        value: 0.0.0.0
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SCAMSHIELD_CORS_ORIGINS
+        sync: false
+      - key: SCAMSHIELD_SETUP_TOKEN
+        generateValue: true
+      - key: VIRUSTOTAL_API_KEY
+        sync: false
+      - key: GOOGLE_SAFE_BROWSING_API_KEY
+        sync: false

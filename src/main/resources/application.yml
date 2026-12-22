@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8088}
+  port: ${PORT:${SERVER_PORT:8088}}
   address: ${SERVER_ADDRESS:127.0.0.1}
   servlet:
     context-path: /
