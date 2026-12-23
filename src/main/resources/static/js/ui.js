@@ -84,8 +84,89 @@ window.UI = (() => {
     }, 3800);
   }
 
+  function launchPortalTransition(targetUrl, modeLabel) {
+    const DURATION_MS = 15000;
+    const stages = [
+      "Opening SCAMSHIELD portal…",
+      "Loading secure interface assets…",
+      "Preparing authentication workspace…",
+      "Applying glassmorphism & security UI…",
+      "Almost ready — redirecting now…"
+    ];
+    let overlay = document.getElementById("ss-portal-overlay");
+    if (overlay) return; // Prevent double-triggers
+
+    overlay = document.createElement("div");
+    overlay.id = "ss-portal-overlay";
+    overlay.className = "ss-portal-overlay";
+    overlay.innerHTML = `
+      <div class="ss-portal-box">
+        <div class="ss-portal-radar">
+          <img src="/img/scamshield-logo.svg" alt="SCAMSHIELD">
+        </div>
+        <div class="small fw-bold text-uppercase text-cyan mb-1" style="letter-spacing:0.16em;">SCAMSHIELD</div>
+        <h2 class="h4 fw-bold mb-1">${esc(modeLabel)}</h2>
+        <div class="small text-muted-ss mb-2" id="ss-portal-stage">${esc(stages[0])}</div>
+        <div class="ss-portal-progress-track">
+          <div class="ss-portal-progress-fill" id="ss-portal-fill"></div>
+        </div>
+        <div class="d-flex justify-content-between small mono text-dim-ss">
+          <span id="ss-portal-pct">0%</span>
+          <span id="ss-portal-sec">15s</span>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add("show"));
+
+    const fillEl = overlay.querySelector("#ss-portal-fill");
+    const pctEl = overlay.querySelector("#ss-portal-pct");
+    const secEl = overlay.querySelector("#ss-portal-sec");
+    const stageEl = overlay.querySelector("#ss-portal-stage");
+    const start = performance.now();
+
+    function tick(now) {
+      const elapsed = now - start;
+      const ratio = Math.min(1, elapsed / DURATION_MS);
+      const pct = Math.round(ratio * 100);
+      const remSec = Math.max(0, Math.ceil((DURATION_MS - elapsed) / 1000));
+      fillEl.style.width = `${pct}%`;
+      pctEl.textContent = `${pct}%`;
+      secEl.textContent = `${remSec}s`;
+
+      const stageIdx = Math.min(stages.length - 1, Math.floor(ratio * stages.length));
+      stageEl.textContent = stages[stageIdx];
+
+      if (ratio >= 1) {
+        window.location.href = targetUrl;
+      } else {
+        requestAnimationFrame(tick);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function bindPortalTransitionLinks() {
+    if (document.body.dataset.ssPortalBound) return;
+    document.body.dataset.ssPortalBound = "1";
+    document.addEventListener("click", (e) => {
+      const link = e.target.closest("a[href]");
+      if (!link) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || link.target === "_blank") return;
+      const href = link.getAttribute("href") || "";
+      const path = href.split("?")[0];
+      // Trigger only when navigating from outside /login & /register to Sign In or Get Started
+      const current = window.location.pathname;
+      if ((path === "/login" || path === "/register") && current !== "/login" && current !== "/register") {
+        e.preventDefault();
+        const label = path === "/register" ? "Preparing Get Started…" : "Preparing Sign In…";
+        launchPortalTransition(href, label);
+      }
+    });
+  }
+
   function renderPublicNavbar(activePath) {
     ensureGlobalChrome();
+    bindPortalTransitionLinks();
     const host = document.getElementById("ss-navbar-slot");
     if (!host) return;
     const loggedIn = window.Auth.isAuthenticated();
@@ -393,5 +474,5 @@ window.UI = (() => {
     });
   }
 
-  return { esc, formatDate, riskBadge, riskColor, toast, renderPublicNavbar, renderAppShell, renderScanResult, downloadPdf, highlightKeywords, ICONS };
+  return { esc, formatDate, riskBadge, riskColor, toast, launchPortalTransition, renderPublicNavbar, renderAppShell, renderScanResult, downloadPdf, highlightKeywords, ICONS };
 })();

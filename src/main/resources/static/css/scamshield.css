@@ -653,3 +653,88 @@ body.ss-auth-page .ss-card {
     background-attachment: scroll;
   }
 }
+
+/* 15-second Cyber Portal Transition Overlay for Sign In / Get Started */
+.ss-portal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 42%, rgba(0, 229, 255, 0.16), transparent 62%),
+    radial-gradient(ellipse 65% 55% at 50% 60%, rgba(46, 123, 255, 0.18), transparent 65%),
+    rgba(4, 9, 20, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.ss-portal-overlay.show { opacity: 1; }
+.ss-portal-box {
+  max-width: 440px;
+  width: 100%;
+  text-align: center;
+  padding: 40px 30px;
+  border-radius: 22px;
+  background: rgba(10, 19, 38, 0.86);
+  border: 1px solid rgba(0, 229, 255, 0.36);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8), 0 0 40px rgba(0, 229, 255, 0.18);
+}
+.ss-portal-radar {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ss-portal-radar::before,
+.ss-portal-radar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.ss-portal-radar::before {
+  border-top-color: var(--ss-cyan);
+  border-right-color: rgba(46, 123, 255, 0.65);
+  animation: spin 1.6s linear infinite;
+  box-shadow: 0 0 28px rgba(0, 229, 255, 0.3);
+}
+.ss-portal-radar::after {
+  inset: 12px;
+  border-bottom-color: var(--ss-green);
+  border-left-color: rgba(0, 229, 255, 0.5);
+  animation: spin 2.2s linear infinite reverse;
+}
+.ss-portal-radar img {
+  width: 56px;
+  height: 56px;
+  filter: drop-shadow(0 0 18px rgba(0, 229, 255, 0.6));
+  animation: portalPulse 1.8s ease-in-out infinite;
+}
+@keyframes portalPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.08); opacity: 0.88; }
+}
+.ss-portal-progress-track {
+  height: 8px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  margin: 18px 0 10px;
+}
+.ss-portal-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2e7bff 0%, #00e5ff 60%, #10f4a0 100%);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.6);
+  transition: width 0.2s linear;
+}
