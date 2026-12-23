@@ -631,20 +631,20 @@ html, body {
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Custom background ONLY for Sign In (/login) & Get Started (/register) pages */
-/* Single continuous GPU-accelerated photo layer — NEVER reloads, blinks, or lags! */
+/* Uses a real GPU-accelerated fixed background layer at z-index:0 so it stays 100% visible FULL-TIME (0s -> 15s -> 5s zoom -> forever!) */
 body.ss-auth-page {
   position: relative;
   min-height: 100vh;
-  background: #04070f;
+  background: transparent !important;
   overflow-x: hidden;
 }
-body.ss-auth-page::before {
-  content: "";
+.ss-auth-bg {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
+  background-color: #04070f;
   background-image:
-    linear-gradient(145deg, rgba(5, 10, 22, 0.34) 0%, rgba(7, 14, 30, 0.44) 55%, rgba(4, 9, 20, 0.62) 100%),
+    linear-gradient(145deg, rgba(5, 10, 22, 0.30) 0%, rgba(7, 14, 30, 0.42) 55%, rgba(4, 9, 20, 0.56) 100%),
     url('/img/auth-bg.jpg');
   background-size: cover;
   background-position: center 28%;
@@ -658,6 +658,12 @@ body.ss-auth-page::before {
   0%   { transform: translate3d(0, 0, 0) scale(1.02); }
   68%  { transform: translate3d(-0.8%, -0.5%, 0) scale(1.11); }
   100% { transform: translate3d(0, 0, 0) scale(1.05); }
+}
+
+body.ss-auth-page #ss-navbar-slot,
+body.ss-auth-page main {
+  position: relative;
+  z-index: 1;
 }
 
 body.ss-auth-page .ss-card {
