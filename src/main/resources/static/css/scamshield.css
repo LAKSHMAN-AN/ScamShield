@@ -629,3 +629,27 @@ html, body {
 /* Fade-in utility */
 .fade-in { animation: fadeIn 0.35s ease; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Custom background ONLY for Sign In (/login) & Get Started (/register) pages */
+body.ss-auth-page {
+  background-color: var(--ss-bg);
+  background-image:
+    linear-gradient(145deg, rgba(5, 10, 22, 0.56) 0%, rgba(7, 14, 30, 0.62) 50%, rgba(4, 9, 20, 0.72) 100%),
+    url('/img/auth-bg.jpg');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+body.ss-auth-page .ss-card {
+  background: rgba(9, 17, 34, 0.76);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: rgba(0, 229, 255, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+@media (max-width: 767.98px) {
+  body.ss-auth-page {
+    background-attachment: scroll;
+  }
+}
