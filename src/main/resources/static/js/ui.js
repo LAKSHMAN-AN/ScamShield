@@ -86,58 +86,78 @@ window.UI = (() => {
 
   function launchPortalTransition(targetUrl, modeLabel) {
     const DURATION_MS = 15000;
-    const stages = [
-      "Opening SCAMSHIELD portal…",
-      "Loading secure interface assets…",
-      "Preparing authentication workspace…",
-      "Applying glassmorphism & security UI…",
-      "Almost ready — redirecting now…"
+    const phrases = [
+      "Think Before You Click. Stay One Step Ahead.",
+      "Calm Precision. Real-Time Cyber Intelligence.",
+      modeLabel === "REGISTER" ? "Entering Your New Security Workspace…" : "Entering Your Security Operations Center…"
     ];
     let overlay = document.getElementById("ss-portal-overlay");
-    if (overlay) return; // Prevent double-triggers
+    if (overlay) return;
+
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      overlay.classList.add("exit");
+      setTimeout(() => { window.location.href = targetUrl; }, 550);
+    };
 
     overlay = document.createElement("div");
     overlay.id = "ss-portal-overlay";
     overlay.className = "ss-portal-overlay";
     overlay.innerHTML = `
-      <div class="ss-portal-box">
-        <div class="ss-portal-radar">
+      <div class="ss-cinema-photo"></div>
+      <div class="ss-cinema-vignette"></div>
+      <div class="ss-cinema-frame"></div>
+      <div class="ss-cinema-content">
+        <div class="ss-cinema-brand">
           <img src="/img/scamshield-logo.svg" alt="SCAMSHIELD">
+          <span class="ss-cinema-eyebrow">${modeLabel === "REGISTER" ? "SCAMSHIELD · CREATE ACCOUNT" : "SCAMSHIELD · SIGN IN"}</span>
         </div>
-        <div class="small fw-bold text-uppercase text-cyan mb-1" style="letter-spacing:0.16em;">SCAMSHIELD</div>
-        <h2 class="h4 fw-bold mb-1">${esc(modeLabel)}</h2>
-        <div class="small text-muted-ss mb-2" id="ss-portal-stage">${esc(stages[0])}</div>
-        <div class="ss-portal-progress-track">
-          <div class="ss-portal-progress-fill" id="ss-portal-fill"></div>
+        <h1 class="ss-cinema-title">SCAMSHIELD</h1>
+        <div class="ss-cinema-line"></div>
+        <p class="ss-cinema-tagline" id="ss-cinema-tagline">${esc(phrases[0])}</p>
+        <div class="ss-cinema-footer">
+          <span class="ss-cinema-timer" id="ss-cinema-timer">00:15</span>
+          <button type="button" class="ss-cinema-skip" id="ss-cinema-skip">Enter Now →</button>
         </div>
-        <div class="d-flex justify-content-between small mono text-dim-ss">
-          <span id="ss-portal-pct">0%</span>
-          <span id="ss-portal-sec">15s</span>
-        </div>
+      </div>
+      <div class="ss-cinema-hairline">
+        <div class="ss-cinema-hairline-fill" id="ss-cinema-fill"></div>
       </div>`;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add("show"));
 
-    const fillEl = overlay.querySelector("#ss-portal-fill");
-    const pctEl = overlay.querySelector("#ss-portal-pct");
-    const secEl = overlay.querySelector("#ss-portal-sec");
-    const stageEl = overlay.querySelector("#ss-portal-stage");
+    const fillEl = overlay.querySelector("#ss-cinema-fill");
+    const timerEl = overlay.querySelector("#ss-cinema-timer");
+    const taglineEl = overlay.querySelector("#ss-cinema-tagline");
+    overlay.querySelector("#ss-cinema-skip").addEventListener("click", finish);
+
+    setTimeout(() => taglineEl.classList.add("visible"), 2800);
+
+    let lastPhraseIdx = 0;
     const start = performance.now();
 
     function tick(now) {
+      if (done) return;
       const elapsed = now - start;
       const ratio = Math.min(1, elapsed / DURATION_MS);
-      const pct = Math.round(ratio * 100);
       const remSec = Math.max(0, Math.ceil((DURATION_MS - elapsed) / 1000));
-      fillEl.style.width = `${pct}%`;
-      pctEl.textContent = `${pct}%`;
-      secEl.textContent = `${remSec}s`;
+      fillEl.style.width = `${(ratio * 100).toFixed(2)}%`;
+      timerEl.textContent = `00:${String(remSec).padStart(2, "0")}`;
 
-      const stageIdx = Math.min(stages.length - 1, Math.floor(ratio * stages.length));
-      stageEl.textContent = stages[stageIdx];
+      const idx = elapsed < 6500 ? 0 : elapsed < 11500 ? 1 : 2;
+      if (idx !== lastPhraseIdx) {
+        lastPhraseIdx = idx;
+        taglineEl.classList.remove("visible");
+        setTimeout(() => {
+          taglineEl.textContent = phrases[idx];
+          taglineEl.classList.add("visible");
+        }, 380);
+      }
 
       if (ratio >= 1) {
-        window.location.href = targetUrl;
+        finish();
       } else {
         requestAnimationFrame(tick);
       }
@@ -154,12 +174,10 @@ window.UI = (() => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || link.target === "_blank") return;
       const href = link.getAttribute("href") || "";
       const path = href.split("?")[0];
-      // Trigger only when navigating from outside /login & /register to Sign In or Get Started
       const current = window.location.pathname;
       if ((path === "/login" || path === "/register") && current !== "/login" && current !== "/register") {
         e.preventDefault();
-        const label = path === "/register" ? "Preparing Get Started…" : "Preparing Sign In…";
-        launchPortalTransition(href, label);
+        launchPortalTransition(href, path === "/register" ? "REGISTER" : "LOGIN");
       }
     });
   }
