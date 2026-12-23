@@ -98,8 +98,10 @@ window.UI = (() => {
     const finish = () => {
       if (done) return;
       done = true;
-      overlay.classList.add("exit");
-      setTimeout(() => { window.location.href = targetUrl; }, 550);
+      // Keep overlay fully opaque so the Home page never flashes underneath while navigating
+      fillEl.style.width = "100%";
+      timerEl.textContent = "00:00";
+      window.location.href = targetUrl;
     };
 
     overlay = document.createElement("div");
