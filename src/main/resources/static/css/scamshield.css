@@ -631,16 +631,33 @@ html, body {
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Custom background ONLY for Sign In (/login) & Get Started (/register) pages */
+/* GPU-accelerated fixed pseudo-layer keeps the 5s zoom-in silky smooth with zero lag */
 body.ss-auth-page {
-  background-color: var(--ss-bg);
+  position: relative;
+  background: var(--ss-bg);
+  overflow-x: hidden;
+}
+body.ss-auth-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
   background-image:
-    linear-gradient(145deg, rgba(5, 10, 22, 0.56) 0%, rgba(7, 14, 30, 0.62) 50%, rgba(4, 9, 20, 0.72) 100%),
+    linear-gradient(145deg, rgba(5, 10, 22, 0.54) 0%, rgba(7, 14, 30, 0.60) 50%, rgba(4, 9, 20, 0.72) 100%),
     url('/img/auth-bg.jpg');
   background-size: cover;
-  background-position: center center;
+  background-position: center 28%;
   background-repeat: no-repeat;
-  background-attachment: fixed;
+  transform: translate3d(0, 0, 0) scale(1.16);
+  animation: ssAuthBgZoom 5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform;
+  pointer-events: none;
 }
+@keyframes ssAuthBgZoom {
+  0%   { transform: translate3d(0, 0, 0) scale(1.18); }
+  100% { transform: translate3d(0, 0, 0) scale(1.0); }
+}
+
 body.ss-auth-page .ss-card {
   background: rgba(9, 17, 34, 0.76);
   backdrop-filter: blur(14px);
@@ -648,9 +665,24 @@ body.ss-auth-page .ss-card {
   border-color: rgba(0, 229, 255, 0.28);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
-@media (max-width: 767.98px) {
-  body.ss-auth-page {
-    background-attachment: scroll;
+
+/* Smooth GPU-composited 5s zoom-in entrance for Sign In / Get Started card */
+.ss-auth-zoom-in {
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: ssAuthCardZoomIn 5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes ssAuthCardZoomIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.82);
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
