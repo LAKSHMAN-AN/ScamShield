@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/css/scamshield.css">
 </head>
 <body class="ss-auth-page">
+  <script>if(location.search.indexOf('intro=1')!==-1)document.body.classList.add('ss-intro-active');</script>
   <div id="ss-navbar-slot"></div>
 
   <main class="container py-5" style="min-height: calc(100vh - 76px); display:flex; align-items:center; justify-content:center;">
@@ -89,6 +90,7 @@
   <script src="/js/ui.js"></script>
   <script>
     UI.renderPublicNavbar("/register");
+    UI.runSeamlessAuthIntro("REGISTER");
     if (Auth.isAuthenticated()) window.location.replace("/dashboard");
 
     let emailOtpEnabled = false;

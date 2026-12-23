@@ -84,31 +84,28 @@ window.UI = (() => {
     }, 3800);
   }
 
-  function launchPortalTransition(targetUrl, modeLabel) {
+  /**
+   * Plays a seamless 15s classic cinema title layer directly over the LIVE auth background photo.
+   * Zero page reload, zero Home page flash, zero photo jump — at 15s the title fades away and the
+   * Sign In / Get Started card zooms in smoothly over 5 seconds on the exact same uninterrupted photo!
+   */
+  function runSeamlessAuthIntro(modeLabel) {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("intro") !== "1") return;
+
     const DURATION_MS = 15000;
     const phrases = [
       "Think Before You Click. Stay One Step Ahead.",
       "Calm Precision. Real-Time Cyber Intelligence.",
-      modeLabel === "REGISTER" ? "Entering Your New Security Workspace…" : "Entering Your Security Operations Center…"
+      modeLabel === "REGISTER" ? "Opening Your Account Workspace…" : "Opening Your Security Portal…"
     ];
-    let overlay = document.getElementById("ss-portal-overlay");
-    if (overlay) return;
 
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      // Keep overlay fully opaque so the Home page never flashes underneath while navigating
-      fillEl.style.width = "100%";
-      timerEl.textContent = "00:00";
-      window.location.href = targetUrl;
-    };
+    document.body.classList.add("ss-intro-active");
 
-    overlay = document.createElement("div");
-    overlay.id = "ss-portal-overlay";
-    overlay.className = "ss-portal-overlay";
-    overlay.innerHTML = `
-      <div class="ss-cinema-photo"></div>
+    const layer = document.createElement("div");
+    layer.id = "ss-cinema-layer";
+    layer.className = "ss-cinema-layer";
+    layer.innerHTML = `
       <div class="ss-cinema-vignette"></div>
       <div class="ss-cinema-frame"></div>
       <div class="ss-cinema-content">
@@ -127,21 +124,37 @@ window.UI = (() => {
       <div class="ss-cinema-hairline">
         <div class="ss-cinema-hairline-fill" id="ss-cinema-fill"></div>
       </div>`;
-    document.body.appendChild(overlay);
-    requestAnimationFrame(() => overlay.classList.add("show"));
+    document.body.appendChild(layer);
 
-    const fillEl = overlay.querySelector("#ss-cinema-fill");
-    const timerEl = overlay.querySelector("#ss-cinema-timer");
-    const taglineEl = overlay.querySelector("#ss-cinema-tagline");
-    overlay.querySelector("#ss-cinema-skip").addEventListener("click", finish);
+    const fillEl = layer.querySelector("#ss-cinema-fill");
+    const timerEl = layer.querySelector("#ss-cinema-timer");
+    const taglineEl = layer.querySelector("#ss-cinema-tagline");
 
-    setTimeout(() => taglineEl.classList.add("visible"), 2800);
+    let revealed = false;
+    const revealForm = () => {
+      if (revealed) return;
+      revealed = true;
+      fillEl.style.width = "100%";
+      timerEl.textContent = "00:00";
+      // Fade title layer out while keeping the SAME photo running underneath,
+      // and trigger the smooth 5-second GPU zoom-in on the Sign In / Get Started card!
+      layer.classList.add("fade-away");
+      document.body.classList.remove("ss-intro-active");
+      document.body.classList.add("ss-intro-reveal");
+      setTimeout(() => layer.remove(), 1200);
+      // Clean ?intro=1 from address bar without reloading
+      params.delete("intro");
+      const cleanUrl = window.location.pathname + (params.toString() ? "?" + params.toString() : "");
+      window.history.replaceState({}, "", cleanUrl);
+    };
+
+    layer.querySelector("#ss-cinema-skip").addEventListener("click", revealForm);
+    setTimeout(() => taglineEl.classList.add("visible"), 2200);
 
     let lastPhraseIdx = 0;
     const start = performance.now();
-
     function tick(now) {
-      if (done) return;
+      if (revealed) return;
       const elapsed = now - start;
       const ratio = Math.min(1, elapsed / DURATION_MS);
       const remSec = Math.max(0, Math.ceil((DURATION_MS - elapsed) / 1000));
@@ -155,11 +168,11 @@ window.UI = (() => {
         setTimeout(() => {
           taglineEl.textContent = phrases[idx];
           taglineEl.classList.add("visible");
-        }, 380);
+        }, 350);
       }
 
       if (ratio >= 1) {
-        finish();
+        revealForm();
       } else {
         requestAnimationFrame(tick);
       }
@@ -179,7 +192,8 @@ window.UI = (() => {
       const current = window.location.pathname;
       if ((path === "/login" || path === "/register") && current !== "/login" && current !== "/register") {
         e.preventDefault();
-        launchPortalTransition(href, path === "/register" ? "REGISTER" : "LOGIN");
+        const sep = href.includes("?") ? "&" : "?";
+        window.location.href = `${href}${sep}intro=1`;
       }
     });
   }
@@ -494,5 +508,5 @@ window.UI = (() => {
     });
   }
 
-  return { esc, formatDate, riskBadge, riskColor, toast, launchPortalTransition, renderPublicNavbar, renderAppShell, renderScanResult, downloadPdf, highlightKeywords, ICONS };
+  return { esc, formatDate, riskBadge, riskColor, toast, runSeamlessAuthIntro, renderPublicNavbar, renderAppShell, renderScanResult, downloadPdf, highlightKeywords, ICONS };
 })();
