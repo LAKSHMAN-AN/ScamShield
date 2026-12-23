@@ -63,36 +63,53 @@ public class EmailService {
         }
 
         String fromAddr = resolveFromAddress();
-        String safeName = escapeHtml(fullName == null ? "User" : fullName);
-        String subject = "Your SCAMSHIELD Verification Code: " + otpCode;
-        String textBody = "Hi " + (fullName == null ? "User" : fullName)
-                + ",\n\nYour SCAMSHIELD verification OTP is: " + otpCode
-                + "\nIt expires in " + expiryMinutes + " minutes.\nNever share this code with anyone.\n";
+        String safeName = escapeHtml(fullName == null || fullName.isBlank() ? "there" : fullName.trim());
+        // Clean subject without embedding the numeric OTP code (reduces spam-filter scoring)
+        String subject = "SCAMSHIELD Login Verification Code";
+        String textBody = "Hello " + (fullName == null || fullName.isBlank() ? "there" : fullName.trim())
+                + ",\n\n"
+                + "Your one-time verification code for SCAMSHIELD is: " + otpCode + "\n\n"
+                + "This code expires in " + expiryMinutes + " minutes.\n"
+                + "If you did not request this sign-in, you can safely ignore this email.\n\n"
+                + "SCAMSHIELD Security\n";
+        // Clean light transactional layout (better inbox deliverability than dark gradient/dashed cards)
         String htmlBody = """
-                <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#050a16;padding:32px 16px;color:#e8eefc;">
-                  <div style="max-width:480px;margin:0 auto;background:#0c1528;border:1px solid #1e3a5f;border-radius:16px;overflow:hidden;">
-                    <div style="background:linear-gradient(120deg,#00c8ff,#2e7bff);padding:20px 24px;color:#031024;">
-                      <div style="font-size:18px;font-weight:800;letter-spacing:0.1em;">SCAMSHIELD</div>
-                      <div style="font-size:11px;font-weight:600;letter-spacing:0.12em;opacity:0.85;">EMAIL VERIFICATION CODE</div>
-                    </div>
-                    <div style="padding:28px 24px;">
-                      <p style="margin:0 0 12px;font-size:15px;">Hi <strong>%s</strong>,</p>
-                      <p style="margin:0 0 20px;font-size:14px;color:#91a2c4;line-height:1.5;">
-                        Use the one-time verification code below to sign in to your SCAMSHIELD account.
-                      </p>
-                      <div style="background:#050a16;border:1px dashed #00e5ff;border-radius:12px;padding:18px;text-align:center;margin:0 0 20px;">
-                        <span style="font-family:monospace;font-size:32px;font-weight:800;letter-spacing:10px;color:#00e5ff;">%s</span>
-                      </div>
-                      <p style="margin:0 0 10px;font-size:13px;color:#91a2c4;">
-                        This code expires in <strong>%d minutes</strong>. Never share this OTP with anyone.
-                      </p>
-                      <p style="margin:18px 0 0;font-size:11px;color:#62749a;border-top:1px solid #1e3a5f;padding-top:14px;">
-                        If you didn't request this verification code, you can safely ignore this email.<br/>
-                        Think Before You Click. Stay One Step Ahead.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <!DOCTYPE html>
+                <html lang="en">
+                <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+                <body style="margin:0;padding:24px;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+                  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
+                    <tr>
+                      <td style="padding:24px 28px 16px;border-bottom:1px solid #e2e8f0;">
+                        <span style="font-size:16px;font-weight:700;letter-spacing:0.06em;color:#0f172a;">SCAMSHIELD</span>
+                        <span style="font-size:12px;color:#64748b;margin-left:8px;">Account Verification</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:24px 28px;">
+                        <p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#1e293b;">Hello %s,</p>
+                        <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#475569;">
+                          Please use the verification code below to complete your sign-in to SCAMSHIELD.
+                        </p>
+                        <div style="margin:0 0 18px;padding:14px 20px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;text-align:center;">
+                          <span style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:28px;font-weight:700;letter-spacing:8px;color:#0f172a;">%s</span>
+                        </div>
+                        <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#475569;">
+                          This code expires in <strong>%d minutes</strong>. Please do not share it with anyone.
+                        </p>
+                        <p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b;">
+                          If you did not request this code, no action is needed and you can ignore this message.
+                        </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:14px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+                        SCAMSHIELD Security &middot; Think Before You Click.
+                      </td>
+                    </tr>
+                  </table>
+                </body>
+                </html>
                 """.formatted(safeName, otpCode, expiryMinutes);
 
         // Prefer HTTPS API (Brevo port 443) — works on Railway Trial/Free & Render Free where SMTP 587 is blocked!
@@ -108,6 +125,7 @@ public class EmailService {
         try {
             Map<String, Object> payload = Map.of(
                     "sender", Map.of("name", "SCAMSHIELD Security", "email", fromAddr),
+                    "replyTo", Map.of("name", "SCAMSHIELD Security", "email", fromAddr),
                     "to", List.of(Map.of("email", toEmail, "name", (toName == null || toName.isBlank()) ? toEmail : toName)),
                     "subject", subject,
                     "textContent", textBody,
