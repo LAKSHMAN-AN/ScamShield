@@ -13,10 +13,10 @@
   <script>if(location.search.indexOf('intro=1')!==-1)document.body.classList.add('ss-intro-active');</script>
   <div id="ss-navbar-slot"></div>
 
-  <main class="container py-5" style="min-height: calc(100vh - 76px); display:flex; align-items:center; justify-content:center;">
-    <div class="ss-card p-4 p-md-5 w-100 ss-auth-zoom-in" style="max-width:490px;">
-      <div class="text-center mb-4">
-        <img src="/img/scamshield-logo.svg" width="52" height="52" alt="SCAMSHIELD" class="mb-2">
+  <main class="container py-3 py-md-4" style="min-height: calc(100vh - 72px); display:flex; align-items:center; justify-content:center;">
+    <div class="ss-card p-4 w-100 ss-auth-zoom-in" style="max-width:470px;">
+      <div class="text-center mb-3">
+        <img src="/img/scamshield-logo.svg" width="46" height="46" alt="SCAMSHIELD" class="mb-2">
         <h1 class="h4 fw-bold mb-1">Create Your SCAMSHIELD Account</h1>
         <p class="small text-muted-ss mb-2">Anyone can register using their own name, email &amp; new password.</p>
         <span id="otp-mode-badge" class="type-pill d-none">EMAIL OTP VERIFICATION ENABLED</span>
@@ -43,11 +43,11 @@
           <label class="ss-label" for="password">Create New Password</label>
           <input type="password" class="form-control ss-input" id="password" placeholder="At least 8 characters" required minlength="8" autocomplete="new-password">
         </div>
-        <div class="mb-4">
+        <div class="mb-3">
           <div class="ss-gauge-track mb-1" style="height:6px;"><div id="pw-bar" class="ss-gauge-fill gauge-LOW" style="width:0%;"></div></div>
           <div id="pw-label" class="text-dim-ss" style="font-size:0.75rem;">Use 8+ chars with uppercase, numbers &amp; symbols for stronger security.</div>
         </div>
-        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-3" id="reg-btn">
+        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-2" id="reg-btn">
           Create Free Account
         </button>
       </form>

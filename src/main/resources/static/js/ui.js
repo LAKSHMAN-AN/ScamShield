@@ -85,15 +85,15 @@ window.UI = (() => {
   }
 
   /**
-   * Plays a seamless 15s classic cinema title layer directly over the LIVE auth background photo.
-   * Zero page reload, zero Home page flash, zero photo jump — at 15s the title fades away and the
+   * Plays a seamless 10s classic cinema title layer directly over the LIVE auth background photo.
+   * Zero page reload, zero Home page flash, zero photo jump — at 10s the title fades away and the
    * Sign In / Get Started card zooms in smoothly over 5 seconds on the exact same uninterrupted photo!
    */
   function runSeamlessAuthIntro(modeLabel) {
     const params = new URLSearchParams(window.location.search);
     if (params.get("intro") !== "1") return;
 
-    const DURATION_MS = 15000;
+    const DURATION_MS = 10000;
     const phrases = [
       "Think Before You Click. Stay One Step Ahead.",
       "Calm Precision. Real-Time Cyber Intelligence.",
@@ -117,7 +117,7 @@ window.UI = (() => {
         <div class="ss-cinema-line"></div>
         <p class="ss-cinema-tagline" id="ss-cinema-tagline">${esc(phrases[0])}</p>
         <div class="ss-cinema-footer">
-          <span class="ss-cinema-timer" id="ss-cinema-timer">00:15</span>
+          <span class="ss-cinema-timer" id="ss-cinema-timer">00:10</span>
           <button type="button" class="ss-cinema-skip" id="ss-cinema-skip">Enter Now →</button>
         </div>
       </div>
@@ -149,7 +149,7 @@ window.UI = (() => {
     };
 
     layer.querySelector("#ss-cinema-skip").addEventListener("click", revealForm);
-    setTimeout(() => taglineEl.classList.add("visible"), 2200);
+    setTimeout(() => taglineEl.classList.add("visible"), 1600);
 
     let lastPhraseIdx = 0;
     const start = performance.now();
@@ -161,14 +161,14 @@ window.UI = (() => {
       fillEl.style.width = `${(ratio * 100).toFixed(2)}%`;
       timerEl.textContent = `00:${String(remSec).padStart(2, "0")}`;
 
-      const idx = elapsed < 6500 ? 0 : elapsed < 11500 ? 1 : 2;
+      const idx = elapsed < 4200 ? 0 : elapsed < 7600 ? 1 : 2;
       if (idx !== lastPhraseIdx) {
         lastPhraseIdx = idx;
         taglineEl.classList.remove("visible");
         setTimeout(() => {
           taglineEl.textContent = phrases[idx];
           taglineEl.classList.add("visible");
-        }, 350);
+        }, 320);
       }
 
       if (ratio >= 1) {

@@ -13,10 +13,10 @@
   <script>if(location.search.indexOf('intro=1')!==-1)document.body.classList.add('ss-intro-active');</script>
   <div id="ss-navbar-slot"></div>
 
-  <main class="container py-5" style="min-height: calc(100vh - 76px); display:flex; align-items:center; justify-content:center;">
-    <div class="ss-card p-4 p-md-5 w-100 ss-auth-zoom-in" style="max-width:480px;">
-      <div class="text-center mb-4">
-        <img src="/img/scamshield-logo.svg" width="52" height="52" alt="SCAMSHIELD" class="mb-2">
+  <main class="container py-3 py-md-4" style="min-height: calc(100vh - 72px); display:flex; align-items:center; justify-content:center;">
+    <div class="ss-card p-4 w-100 ss-auth-zoom-in" style="max-width:460px;">
+      <div class="text-center mb-3">
+        <img src="/img/scamshield-logo.svg" width="46" height="46" alt="SCAMSHIELD" class="mb-2">
         <h1 class="h4 fw-bold mb-1">Sign In to SCAMSHIELD</h1>
         <p class="small text-muted-ss mb-2">Enter your name, email, password &amp; email OTP to continue.</p>
         <span id="login-otp-badge" class="type-pill d-none">CHECKING OTP STATUS…</span>
@@ -59,7 +59,7 @@
           </div>
         </div>
 
-        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-3" id="login-btn">
+        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-2" id="login-btn">
           Verify OTP &amp; Sign In
         </button>
       </form>
@@ -68,7 +68,7 @@
         Real email OTP delivery requires SMTP sender credentials (<span class="mono">MAIL_USERNAME</span> &amp; <span class="mono">MAIL_PASSWORD</span>) in Railway Variables.
       </div>
 
-      <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 text-center small text-dim-ss">
+      <div class="mt-3 pt-2 border-top border-secondary border-opacity-25 text-center small text-dim-ss">
         Protected by JWT authentication, BCrypt hashing, Email OTP &amp; rate limiting.
       </div>
     </div>
