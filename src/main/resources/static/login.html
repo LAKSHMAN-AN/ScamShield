@@ -18,14 +18,8 @@
       <div class="text-center mb-3">
         <img src="/img/scamshield-logo.svg" width="46" height="46" alt="SCAMSHIELD" class="mb-2">
         <h1 class="h4 fw-bold mb-1">Sign In to SCAMSHIELD</h1>
-        <p class="small text-muted-ss mb-2">Verify via Email OTP or Mobile SMS OTP.</p>
+        <p class="small text-muted-ss mb-2">Enter your details and verify with your Email OTP.</p>
         <span id="login-otp-badge" class="type-pill d-none">CHECKING OTP STATUS…</span>
-      </div>
-
-      <!-- Verification Mode Toggle -->
-      <div class="ss-mode-toggle mb-3" role="tablist" aria-label="Verification method">
-        <button type="button" class="ss-mode-btn active" id="mode-email-btn" role="tab" aria-selected="true">Email OTP</button>
-        <button type="button" class="ss-mode-btn" id="mode-phone-btn" role="tab" aria-selected="false">Mobile SMS OTP</button>
       </div>
 
       <div id="login-alert" class="alert alert-danger d-none py-2 small"></div>
@@ -37,14 +31,9 @@
           <input type="text" class="form-control ss-input" id="fullName" placeholder="Enter your full name" autocomplete="name">
         </div>
 
-        <div class="mb-2" id="email-field-wrap">
+        <div class="mb-2">
           <label class="ss-label" for="email">Email Address</label>
-          <input type="email" class="form-control ss-input" id="email" placeholder="you@example.com" autocomplete="email">
-        </div>
-
-        <div class="mb-2 d-none" id="phone-field-wrap">
-          <label class="ss-label" for="phone">Mobile Number <span class="text-dim-ss fw-normal">(India +91 / Intl)</span></label>
-          <input type="tel" class="form-control ss-input mono" id="phone" placeholder="+91 9876543210" autocomplete="tel">
+          <input type="email" class="form-control ss-input" id="email" placeholder="you@example.com" required autocomplete="email">
         </div>
 
         <div class="mb-2">
@@ -52,9 +41,9 @@
           <input type="password" class="form-control ss-input" id="password" placeholder="Enter password (min 8 characters)" required minlength="8" autocomplete="current-password">
         </div>
 
-        <!-- Inline OTP Field Directly Below Password -->
+        <!-- Inline Email OTP Field Directly Below Password -->
         <div class="mb-3">
-          <label class="ss-label" for="login-otp-input" id="otp-label">Email OTP <span class="text-dim-ss fw-normal">(6-digit code)</span></label>
+          <label class="ss-label" for="login-otp-input">Email OTP <span class="text-dim-ss fw-normal">(6-digit code)</span></label>
           <div class="input-group">
             <input type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"
                    class="form-control ss-input mono fw-bold"
@@ -65,7 +54,7 @@
             </button>
           </div>
           <div class="d-flex justify-content-between align-items-center mt-1">
-            <span class="text-dim-ss" id="otp-helper" style="font-size:0.74rem;">Click <strong>Send OTP</strong> to receive a 6-digit code.</span>
+            <span class="text-dim-ss" id="otp-helper" style="font-size:0.74rem;">Click <strong>Send OTP</strong> — login requires the 6-digit email code.</span>
           </div>
         </div>
 
@@ -75,10 +64,9 @@
       </form>
 
       <div id="otp-setup-note" class="ss-card-inner p-2 px-3 small text-dim-ss text-center d-none"></div>
-      <div id="firebase-recaptcha-container"></div>
 
       <div class="mt-2 pt-2 border-top border-secondary border-opacity-25 text-center small text-dim-ss">
-        JWT · BCrypt · Email &amp; Firebase SMS OTP · Rate Limited
+        JWT · BCrypt · Email OTP Verification · Rate Limited
       </div>
     </div>
   </main>
@@ -88,7 +76,6 @@
   <script src="/js/auth.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
-  <script src="/js/firebase-phone.js"></script>
   <script>
     UI.renderPublicNavbar("/login");
     UI.runSeamlessAuthIntro("LOGIN");
@@ -102,22 +89,12 @@
     const loginForm = document.getElementById("login-form");
     const sendOtpBtn = document.getElementById("send-otp-btn");
     const otpInput = document.getElementById("login-otp-input");
-    const otpLabel = document.getElementById("otp-label");
     const otpHelper = document.getElementById("otp-helper");
     const loginBtn = document.getElementById("login-btn");
     const otpBadge = document.getElementById("login-otp-badge");
     const otpSetupNote = document.getElementById("otp-setup-note");
-    const modeEmailBtn = document.getElementById("mode-email-btn");
-    const modePhoneBtn = document.getElementById("mode-phone-btn");
-    const emailWrap = document.getElementById("email-field-wrap");
-    const phoneWrap = document.getElementById("phone-field-wrap");
 
-    let activeMode = "email"; // "email" | "phone"
     let emailOtpEnabled = false;
-    let smsOtpEnabled = false;
-    let smsProvider = "NONE"; // "FIREBASE" | "BREVO" | "NONE"
-    let firebaseConfig = null;
-    let firebaseConfirmation = null;
     let resendCooldown = 60;
     let resendTimer = null;
 
@@ -142,58 +119,6 @@
       showInfo("You have been signed out safely.");
     }
 
-    function updateModeUI() {
-      clearMsgs();
-      clearInterval(resendTimer);
-      sendOtpBtn.disabled = false;
-      sendOtpBtn.textContent = "Send OTP";
-      otpInput.value = "";
-
-      const isPhone = activeMode === "phone";
-      modeEmailBtn.classList.toggle("active", !isPhone);
-      modePhoneBtn.classList.toggle("active", isPhone);
-      modeEmailBtn.setAttribute("aria-selected", String(!isPhone));
-      modePhoneBtn.setAttribute("aria-selected", String(isPhone));
-      emailWrap.classList.toggle("d-none", isPhone);
-      phoneWrap.classList.toggle("d-none", !isPhone);
-
-      otpLabel.innerHTML = isPhone
-        ? `SMS OTP <span class="text-dim-ss fw-normal">(6-digit code in Messages)</span>`
-        : `Email OTP <span class="text-dim-ss fw-normal">(6-digit code)</span>`;
-
-      otpBadge.classList.remove("d-none");
-      if (isPhone) {
-        if (smsProvider === "FIREBASE") {
-          otpBadge.textContent = "FIREBASE SMS OTP ENABLED";
-          otpSetupNote.classList.add("d-none");
-          otpHelper.innerHTML = "Click <strong>Send OTP</strong> — real 6-digit SMS arrives in your Messages app (Firebase).";
-        } else if (smsProvider === "BREVO" && smsOtpEnabled) {
-          otpBadge.textContent = "BREVO SMS OTP ENABLED";
-          otpSetupNote.classList.add("d-none");
-          otpHelper.innerHTML = "Click <strong>Send OTP</strong> — 6-digit code will arrive in your Messages app.";
-        } else {
-          otpBadge.textContent = "SMS OTP · AWAITING FIREBASE SETUP";
-          otpSetupNote.classList.remove("d-none");
-          otpSetupNote.innerHTML = `Set <span class="mono">FIREBASE_API_KEY</span> &amp; <span class="mono">FIREBASE_PROJECT_ID</span> in Railway Variables to enable Firebase SMS OTP.`;
-          otpHelper.textContent = "Configure Firebase Phone Auth in Railway to deliver real SMS OTPs.";
-        }
-      } else {
-        if (emailOtpEnabled) {
-          otpBadge.textContent = "EMAIL OTP REQUIRED";
-          otpSetupNote.classList.add("d-none");
-          otpHelper.innerHTML = "Click <strong>Send OTP</strong> — login requires the 6-digit email code.";
-        } else {
-          otpBadge.textContent = "EMAIL OTP · AWAITING SMTP/BREVO";
-          otpSetupNote.classList.remove("d-none");
-          otpSetupNote.innerHTML = `Set <span class="mono">BREVO_API_KEY</span> &amp; <span class="mono">MAIL_FROM</span> in Railway Variables to enable Email OTP.`;
-          otpHelper.textContent = "Configure Brevo email key on server to dispatch real OTP emails.";
-        }
-      }
-    }
-
-    modeEmailBtn.addEventListener("click", () => { activeMode = "email"; updateModeUI(); });
-    modePhoneBtn.addEventListener("click", () => { activeMode = "phone"; updateModeUI(); });
-
     function startResendTimer(secs) {
       clearInterval(resendTimer);
       let left = secs;
@@ -214,77 +139,34 @@
     Api.get("/auth/otp-status").then(res => {
       if (!res?.data) return;
       emailOtpEnabled = Boolean(res.data.emailOtpEnabled);
-      smsOtpEnabled = Boolean(res.data.smsOtpEnabled);
-      smsProvider = res.data.smsProvider || "NONE";
-      firebaseConfig = res.data.firebaseConfig || null;
       resendCooldown = res.data.resendCooldownSeconds || 60;
-      updateModeUI();
+      otpBadge.classList.remove("d-none");
+      if (emailOtpEnabled) {
+        otpBadge.textContent = "EMAIL OTP REQUIRED";
+        otpSetupNote.classList.add("d-none");
+        otpHelper.innerHTML = "Click <strong>Send OTP</strong> — login requires the 6-digit email code.";
+      } else {
+        otpBadge.textContent = "EMAIL OTP · AWAITING SMTP/BREVO";
+        otpSetupNote.classList.remove("d-none");
+        otpSetupNote.innerHTML = `Set <span class="mono">BREVO_API_KEY</span> &amp; <span class="mono">MAIL_FROM</span> in Railway Variables to enable Email OTP.`;
+        otpHelper.textContent = "Configure Brevo email key on server to dispatch real OTP emails.";
+      }
     }).catch(() => {});
 
     sendOtpBtn.addEventListener("click", async () => {
       clearMsgs();
       const fullName = document.getElementById("fullName").value.trim();
+      const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
 
-      if (password.length < 8) {
-        showAlert("Please enter your password (at least 8 characters) before sending OTP.");
-        document.getElementById("password").focus();
-        return;
-      }
-
-      if (activeMode === "phone") {
-        const phoneNumber = document.getElementById("phone").value.trim();
-        if (!phoneNumber || phoneNumber.replace(/\D/g, "").length < 8) {
-          showAlert("Please enter a valid mobile number (e.g. +91 9876543210).");
-          document.getElementById("phone").focus();
-          return;
-        }
-        if (!smsOtpEnabled) {
-          showAlert("SMS OTP is not enabled yet. Set FIREBASE_API_KEY and FIREBASE_PROJECT_ID in Railway Variables.", "warning");
-          return;
-        }
-        sendOtpBtn.disabled = true;
-        sendOtpBtn.textContent = "Sending…";
-        try {
-          if (smsProvider === "FIREBASE") {
-            const normalized = FirebasePhone.normalizePhone(phoneNumber);
-            const pre = await Api.post("/auth/phone/precheck", {
-              fullName: fullName || null,
-              phoneNumber: normalized,
-              password
-            });
-            const sent = await FirebasePhone.sendOtp(firebaseConfig, normalized, "firebase-recaptcha-container");
-            firebaseConfirmation = sent.confirmationResult;
-            otpInput.focus();
-            startResendTimer(resendCooldown);
-            showInfo(pre.data?.isNewUser
-              ? `New account: 6-digit SMS OTP sent to ${sent.phoneNumber}. Check Messages.`
-              : `6-digit SMS OTP sent to ${sent.phoneNumber}. Check Messages.`);
-          } else {
-            const res = await Api.post("/auth/phone/send-otp", {
-              fullName: fullName || null,
-              phoneNumber,
-              password
-            });
-            otpInput.focus();
-            startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
-            showInfo(res.data.isNewUser
-              ? `New account: 6-digit SMS OTP sent to ${res.data.phoneNumber}. Check Messages.`
-              : `6-digit SMS OTP sent to ${res.data.phoneNumber}. Check Messages.`);
-          }
-        } catch (err) {
-          showAlert(err.message || "Could not send SMS OTP.");
-          sendOtpBtn.disabled = false;
-          sendOtpBtn.textContent = "Send OTP";
-        }
-        return;
-      }
-
-      // Email mode
-      const email = document.getElementById("email").value.trim();
       if (!email || !email.includes("@")) {
         showAlert("Please enter a valid email address first.");
         document.getElementById("email").focus();
+        return;
+      }
+      if (password.length < 8) {
+        showAlert("Please enter your password (at least 8 characters) before sending OTP.");
+        document.getElementById("password").focus();
         return;
       }
       if (!emailOtpEnabled) {
@@ -314,58 +196,16 @@
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearMsgs();
+      const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
       const otp = otpInput.value.trim();
 
-      if (password.length < 8) {
-        showAlert("Please enter a password of at least 8 characters.");
-        return;
-      }
-
-      if (activeMode === "phone") {
-        const phoneNumber = document.getElementById("phone").value.trim();
-        const fullName = document.getElementById("fullName").value.trim();
-        if (!smsOtpEnabled) {
-          showAlert("SMS OTP is not enabled yet. Set FIREBASE_API_KEY and FIREBASE_PROJECT_ID in Railway.", "warning");
-          return;
-        }
-        if (!/^\d{6}$/.test(otp)) {
-          showAlert("Please tap 'Send OTP' and enter the 6-digit SMS code sent to your phone.");
-          otpInput.focus();
-          return;
-        }
-        loginBtn.disabled = true;
-        loginBtn.textContent = "Verifying SMS OTP…";
-        try {
-          let res;
-          if (smsProvider === "FIREBASE") {
-            const idToken = await FirebasePhone.confirmOtp(firebaseConfirmation, otp);
-            res = await Api.post("/auth/phone/firebase-verify", {
-              idToken,
-              password,
-              fullName: fullName || null
-            });
-            firebaseConfirmation = null;
-          } else {
-            res = await Api.post("/auth/phone/verify-otp", { phoneNumber, otp });
-          }
-          Auth.setSession(res.data.token, res.data.user);
-          UI.toast("Mobile verified! Welcome to SCAMSHIELD.", "success");
-          const next = params.get("next");
-          window.location.href = (next && next.startsWith("/")) ? next : "/dashboard";
-        } catch (err) {
-          showAlert(err.message || "Incorrect or expired SMS OTP code.");
-        } finally {
-          loginBtn.disabled = false;
-          loginBtn.textContent = "Verify OTP & Sign In";
-        }
-        return;
-      }
-
-      // Email mode
-      const email = document.getElementById("email").value.trim();
       if (!email) {
         showAlert("Please enter a valid email address.");
+        return;
+      }
+      if (password.length < 8) {
+        showAlert("Please enter a password of at least 8 characters.");
         return;
       }
       if (!emailOtpEnabled) {
