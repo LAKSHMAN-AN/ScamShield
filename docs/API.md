@@ -16,7 +16,9 @@ Standard JSON envelope:
 - `GET /api/health` — Returns backend status (`UP` / `DEGRADED`), MySQL connectivity & latency, uptime, and app version.
 
 ## Authentication
-- `GET /api/auth/otp-status` *(public)* — Returns `{ emailOtpEnabled, expiryMinutes, resendCooldownSeconds }`.
+- `GET /api/auth/otp-status` *(public)* — Returns `{ emailOtpEnabled, transport, smsOtpEnabled, smsSender, expiryMinutes, resendCooldownSeconds }`.
+- `POST /api/auth/phone/send-otp` *(public)* — `{ phoneNumber, password, fullName?, organization? }` → Sends a real 6-digit SMS OTP via Brevo Transactional SMS API (`BREVO_SMS_ENABLED=true`).
+- `POST /api/auth/phone/verify-otp` *(public)* — `{ phoneNumber, otp }` → Verifies SHA-256 OTP hash (10-min expiry, max 5 attempts), signs in existing user or creates new user, returns JWT + profile.
 - `POST /api/auth/register/send-otp` *(public)* — `{ fullName, email, password, organization? }` → Sends a real 6-digit OTP via SMTP (when `MAIL_USERNAME`/`MAIL_PASSWORD` are configured).
 - `POST /api/auth/register/verify-otp` *(public)* — `{ email, otp }` → Verifies SHA-256 OTP hash (10-min expiry, max 5 attempts), creates user, returns `201` with JWT + profile.
 - `POST /api/auth/register` *(public)* — Direct registration fallback when SMTP is not configured (returns `403` when OTP is enabled).

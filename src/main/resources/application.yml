@@ -97,6 +97,11 @@ app:
     otp-expiry-minutes: ${OTP_EXPIRY_MINUTES:10}
     otp-resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
     otp-max-attempts: ${OTP_MAX_ATTEMPTS:5}
+  sms:
+    enabled: ${BREVO_SMS_ENABLED:false}
+    brevo-api-key: ${BREVO_SMS_API_KEY:}
+    sender: ${BREVO_SMS_SENDER:SCAMSHIELD}
+    default-country-code: ${SMS_DEFAULT_COUNTRY_CODE:+91}
 
 logging:
   level:

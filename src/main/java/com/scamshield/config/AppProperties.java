@@ -16,6 +16,38 @@ public class AppProperties {
     private Upload upload = new Upload();
     private RateLimit rateLimit = new RateLimit();
     private Mail mail = new Mail();
+    private Sms sms = new Sms();
+
+    public static class Sms {
+        private boolean enabled = false;
+        private String brevoApiKey = "";
+        private String sender = "SCAMSHIELD";
+        private String defaultCountryCode = "+91";
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getBrevoApiKey() { return brevoApiKey; }
+        public void setBrevoApiKey(String brevoApiKey) { this.brevoApiKey = brevoApiKey; }
+        public String getSender() { return sender; }
+        public void setSender(String sender) { this.sender = sender; }
+        public String getDefaultCountryCode() { return defaultCountryCode; }
+        public void setDefaultCountryCode(String defaultCountryCode) { this.defaultCountryCode = defaultCountryCode; }
+
+        public String resolveApiKey(Mail mailConfig) {
+            if (brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.contains("CHANGE_ME")) {
+                return brevoApiKey.trim();
+            }
+            if (mailConfig != null && mailConfig.isBrevoConfigured()) {
+                return mailConfig.getBrevoApiKey().trim();
+            }
+            return "";
+        }
+
+        public boolean isConfigured(Mail mailConfig) {
+            String key = resolveApiKey(mailConfig);
+            return !key.isBlank() && (enabled || (brevoApiKey != null && !brevoApiKey.isBlank()));
+        }
+    }
 
     public static class Mail {
         private String host = "smtp.gmail.com";
@@ -138,4 +170,6 @@ public class AppProperties {
     public void setRateLimit(RateLimit rateLimit) { this.rateLimit = rateLimit; }
     public Mail getMail() { return mail; }
     public void setMail(Mail mail) { this.mail = mail; }
+    public Sms getSms() { return sms; }
+    public void setSms(Sms sms) { this.sms = sms; }
 }

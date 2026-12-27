@@ -18,8 +18,14 @@
       <div class="text-center mb-3">
         <img src="/img/scamshield-logo.svg" width="46" height="46" alt="SCAMSHIELD" class="mb-2">
         <h1 class="h4 fw-bold mb-1">Create Your SCAMSHIELD Account</h1>
-        <p class="small text-muted-ss mb-2">Anyone can register using their own name, email &amp; new password.</p>
-        <span id="otp-mode-badge" class="type-pill d-none">EMAIL OTP VERIFICATION ENABLED</span>
+        <p class="small text-muted-ss mb-2">Register using Email OTP or Mobile SMS OTP.</p>
+        <span id="otp-mode-badge" class="type-pill d-none">CHECKING OTP STATUS…</span>
+      </div>
+
+      <!-- Verification Mode Toggle -->
+      <div class="ss-mode-toggle mb-3" role="tablist" aria-label="Registration method">
+        <button type="button" class="ss-mode-btn active" id="reg-mode-email" role="tab" aria-selected="true">Email OTP</button>
+        <button type="button" class="ss-mode-btn" id="reg-mode-phone" role="tab" aria-selected="false">Mobile SMS OTP</button>
       </div>
 
       <div id="reg-alert" class="alert alert-danger d-none py-2 small"></div>
@@ -27,15 +33,19 @@
 
       <!-- STEP 1: Enter Details -->
       <form id="register-form" novalidate autocomplete="off">
-        <div class="mb-3">
+        <div class="mb-2">
           <label class="ss-label" for="fullName">Your Full Name</label>
           <input type="text" class="form-control ss-input" id="fullName" placeholder="Enter your full name" required autocomplete="name">
         </div>
-        <div class="mb-3">
+        <div class="mb-2" id="reg-email-wrap">
           <label class="ss-label" for="email">Your Email Address</label>
-          <input type="email" class="form-control ss-input" id="email" placeholder="you@example.com" required autocomplete="email">
+          <input type="email" class="form-control ss-input" id="email" placeholder="you@example.com" autocomplete="email">
         </div>
-        <div class="mb-3">
+        <div class="mb-2 d-none" id="reg-phone-wrap">
+          <label class="ss-label" for="phone">Your Mobile Number <span class="text-dim-ss fw-normal">(India +91 / Intl)</span></label>
+          <input type="tel" class="form-control ss-input mono" id="phone" placeholder="+91 9876543210" autocomplete="tel">
+        </div>
+        <div class="mb-2">
           <label class="ss-label" for="organization">College / Company <span class="text-dim-ss fw-normal">(Optional)</span></label>
           <input type="text" class="form-control ss-input" id="organization" placeholder="Enter your college or company">
         </div>
@@ -45,19 +55,19 @@
         </div>
         <div class="mb-3">
           <div class="ss-gauge-track mb-1" style="height:6px;"><div id="pw-bar" class="ss-gauge-fill gauge-LOW" style="width:0%;"></div></div>
-          <div id="pw-label" class="text-dim-ss" style="font-size:0.75rem;">Use 8+ chars with uppercase, numbers &amp; symbols for stronger security.</div>
+          <div id="pw-label" class="text-dim-ss" style="font-size:0.74rem;">Use 8+ chars with uppercase, numbers &amp; symbols for stronger security.</div>
         </div>
         <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-2" id="reg-btn">
           Create Free Account
         </button>
       </form>
 
-      <!-- STEP 2: Verify 6-Digit Email OTP -->
+      <!-- STEP 2: Verify 6-Digit OTP (Email OR SMS) -->
       <form id="otp-form" class="d-none" novalidate>
         <div class="ss-card-inner p-3 mb-3 text-center">
-          <div class="small text-muted-ss mb-1">We sent a 6-digit verification code to</div>
-          <div class="fw-bold text-cyan mono small" id="otp-email-label"></div>
-          <div class="text-dim-ss mt-1" style="font-size:0.74rem;">Code expires in <span id="otp-expiry-mins">10</span> minutes. Check your Spam folder too.</div>
+          <div class="small text-muted-ss mb-1" id="otp-dest-label">We sent a 6-digit verification code to</div>
+          <div class="fw-bold text-cyan mono small" id="otp-target-value"></div>
+          <div class="text-dim-ss mt-1" style="font-size:0.74rem;">Code expires in <span id="otp-expiry-mins">10</span> minutes.</div>
         </div>
 
         <div class="mb-3">
@@ -78,7 +88,7 @@
         </div>
       </form>
 
-      <div class="text-center small text-muted-ss mt-3">
+      <div class="text-center small text-muted-ss mt-2">
         Already registered? <a href="/login" class="text-cyan text-decoration-none fw-semibold">Sign In</a>
       </div>
     </div>
@@ -94,7 +104,9 @@
     UI.runSeamlessAuthIntro("REGISTER");
     if (Auth.isAuthenticated()) window.location.replace("/dashboard");
 
+    let activeMode = "email"; // "email" | "phone"
     let emailOtpEnabled = false;
+    let smsOtpEnabled = false;
     let resendCooldown = 60;
     let resendTimer = null;
     let pendingRegistration = null;
@@ -110,6 +122,10 @@
     const pwInput = document.getElementById("password");
     const pwBar = document.getElementById("pw-bar");
     const pwLabel = document.getElementById("pw-label");
+    const modeEmailBtn = document.getElementById("reg-mode-email");
+    const modePhoneBtn = document.getElementById("reg-mode-phone");
+    const emailWrap = document.getElementById("reg-email-wrap");
+    const phoneWrap = document.getElementById("reg-phone-wrap");
 
     function showError(msg) {
       infoBox.classList.add("d-none");
@@ -125,6 +141,32 @@
       alertBox.classList.add("d-none");
       infoBox.classList.add("d-none");
     }
+
+    function updateRegModeUI() {
+      clearMessages();
+      clearInterval(resendTimer);
+      otpForm.classList.add("d-none");
+      regForm.classList.remove("d-none");
+      const isPhone = activeMode === "phone";
+      modeEmailBtn.classList.toggle("active", !isPhone);
+      modePhoneBtn.classList.toggle("active", isPhone);
+      modeEmailBtn.setAttribute("aria-selected", String(!isPhone));
+      modePhoneBtn.setAttribute("aria-selected", String(isPhone));
+      emailWrap.classList.toggle("d-none", isPhone);
+      phoneWrap.classList.toggle("d-none", !isPhone);
+
+      otpBadge.classList.remove("d-none");
+      if (isPhone) {
+        otpBadge.textContent = smsOtpEnabled ? "BREVO SMS OTP ENABLED" : "SMS OTP · AWAITING BREVO SMS SETUP";
+        regBtn.textContent = "Send SMS OTP";
+      } else {
+        otpBadge.textContent = emailOtpEnabled ? "EMAIL OTP VERIFICATION ENABLED" : "OPEN REGISTRATION";
+        regBtn.textContent = emailOtpEnabled ? "Send Verification OTP" : "Create Free Account";
+      }
+    }
+
+    modeEmailBtn.addEventListener("click", () => { activeMode = "email"; updateRegModeUI(); });
+    modePhoneBtn.addEventListener("click", () => { activeMode = "phone"; updateRegModeUI(); });
 
     function startResendTimer(seconds) {
       clearInterval(resendTimer);
@@ -143,24 +185,14 @@
       }, 1000);
     }
 
-    // Check honest server OTP capability
     Api.get("/auth/otp-status").then(res => {
       if (!res?.data) return;
       emailOtpEnabled = Boolean(res.data.emailOtpEnabled);
+      smsOtpEnabled = Boolean(res.data.smsOtpEnabled);
       resendCooldown = res.data.resendCooldownSeconds || 60;
       document.getElementById("otp-expiry-mins").textContent = res.data.expiryMinutes || 10;
-      if (emailOtpEnabled) {
-        otpBadge.classList.remove("d-none");
-        otpBadge.textContent = "EMAIL OTP VERIFICATION ENABLED";
-        regBtn.textContent = "Send Verification OTP";
-      } else {
-        otpBadge.classList.remove("d-none");
-        otpBadge.textContent = "OPEN REGISTRATION";
-        regBtn.textContent = "Create Free Account";
-      }
-    }).catch(() => {
-      // Leave default button label cleanly
-    });
+      updateRegModeUI();
+    }).catch(() => {});
 
     pwInput.addEventListener("input", () => {
       const v = pwInput.value;
@@ -179,28 +211,65 @@
       e.preventDefault();
       clearMessages();
       const fullName = document.getElementById("fullName").value.trim();
-      const email = document.getElementById("email").value.trim();
       const organization = document.getElementById("organization").value.trim();
       const password = pwInput.value;
 
-      if (fullName.length < 2 || !email || password.length < 8) {
-        showError("Please enter your full name, a valid email address, and a password of at least 8 characters.");
+      if (fullName.length < 2 || password.length < 8) {
+        showError("Please enter your full name and a password of at least 8 characters.");
         return;
       }
 
-      pendingRegistration = { fullName, email, password, organization };
+      if (activeMode === "phone") {
+        const phoneNumber = document.getElementById("phone").value.trim();
+        if (!phoneNumber || phoneNumber.replace(/\D/g, "").length < 8) {
+          showError("Please enter a valid mobile number (e.g. +91 9876543210).");
+          return;
+        }
+        if (!smsOtpEnabled) {
+          showError("Brevo SMS OTP is not enabled yet. Enable 'Transactional SMS' + credits in Brevo and set BREVO_SMS_ENABLED=true on Railway.");
+          return;
+        }
+        pendingRegistration = { mode: "phone", fullName, phoneNumber, password, organization };
+        regBtn.disabled = true;
+        regBtn.textContent = "Sending SMS OTP…";
+        try {
+          const res = await Api.post("/auth/phone/send-otp", pendingRegistration);
+          document.getElementById("otp-dest-label").textContent = "We sent a 6-digit SMS OTP to";
+          document.getElementById("otp-target-value").textContent = res.data.phoneNumber;
+          regForm.classList.add("d-none");
+          otpForm.classList.remove("d-none");
+          document.getElementById("otp-input").focus();
+          startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
+          showInfo("6-digit SMS OTP sent! Check your Messages app.");
+        } catch (err) {
+          showError(err.message || "Could not send SMS OTP.");
+        } finally {
+          regBtn.disabled = false;
+          regBtn.textContent = "Send SMS OTP";
+        }
+        return;
+      }
+
+      // Email mode
+      const email = document.getElementById("email").value.trim();
+      if (!email || !email.includes("@")) {
+        showError("Please enter a valid email address.");
+        return;
+      }
+      pendingRegistration = { mode: "email", fullName, email, password, organization };
       regBtn.disabled = true;
 
       if (emailOtpEnabled) {
         regBtn.textContent = "Sending OTP to Email…";
         try {
           const res = await Api.post("/auth/register/send-otp", pendingRegistration);
-          document.getElementById("otp-email-label").textContent = res.data.email;
+          document.getElementById("otp-dest-label").textContent = "We sent a 6-digit verification code to";
+          document.getElementById("otp-target-value").textContent = res.data.email;
           regForm.classList.add("d-none");
           otpForm.classList.remove("d-none");
           document.getElementById("otp-input").focus();
           startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
-          showInfo("6-digit verification code sent! Check your email inbox.");
+          showInfo("6-digit verification code sent! Check your email inbox/spam.");
         } catch (err) {
           showError(err.message || "Could not send verification OTP.");
         } finally {
@@ -228,18 +297,17 @@
       clearMessages();
       const otp = document.getElementById("otp-input").value.trim();
       if (!/^\d{6}$/.test(otp)) {
-        showError("Please enter the exact 6-digit OTP sent to your email.");
+        showError("Please enter the exact 6-digit OTP code.");
         return;
       }
       verifyBtn.disabled = true;
       verifyBtn.textContent = "Verifying Code…";
       try {
-        const res = await Api.post("/auth/register/verify-otp", {
-          email: pendingRegistration.email,
-          otp
-        });
+        const res = pendingRegistration.mode === "phone"
+          ? await Api.post("/auth/phone/verify-otp", { phoneNumber: pendingRegistration.phoneNumber, otp })
+          : await Api.post("/auth/register/verify-otp", { email: pendingRegistration.email, otp });
         Auth.setSession(res.data.token, res.data.user);
-        UI.toast("Email verified! Welcome to SCAMSHIELD.", "success");
+        UI.toast("Verified! Welcome to SCAMSHIELD.", "success");
         window.location.href = "/dashboard";
       } catch (err) {
         showError(err.message || "Invalid OTP code. Please try again.");
@@ -262,9 +330,13 @@
       clearMessages();
       resendBtn.disabled = true;
       try {
-        const res = await Api.post("/auth/register/send-otp", pendingRegistration);
+        const res = pendingRegistration.mode === "phone"
+          ? await Api.post("/auth/phone/send-otp", pendingRegistration)
+          : await Api.post("/auth/register/send-otp", pendingRegistration);
         startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
-        showInfo("A fresh 6-digit OTP has been sent to your email.");
+        showInfo(pendingRegistration.mode === "phone"
+          ? "A fresh 6-digit SMS OTP has been sent to your phone."
+          : "A fresh 6-digit OTP has been sent to your email.");
       } catch (err) {
         showError(err.message || "Unable to resend OTP yet.");
         resendBtn.disabled = false;

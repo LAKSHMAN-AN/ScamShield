@@ -688,6 +688,35 @@ body.ss-auth-page .ss-card {
   border-left: none;
 }
 
+/* Segmented Email / Mobile SMS OTP toggle */
+.ss-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(5, 11, 24, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+.ss-mode-btn {
+  border: none;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ss-text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.ss-mode-btn:hover { color: #fff; }
+.ss-mode-btn.active {
+  color: #031024;
+  background: linear-gradient(120deg, #00c8ff 0%, #2e7bff 100%);
+  box-shadow: 0 4px 14px rgba(0, 180, 255, 0.28);
+}
+
 /* Navbar gently waits during the 15s cinema intro */
 body.ss-intro-active #ss-navbar-slot {
   opacity: 0;

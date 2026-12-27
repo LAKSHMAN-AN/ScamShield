@@ -5,6 +5,8 @@ import com.scamshield.dto.common.ApiResponse;
 import com.scamshield.security.UserPrincipal;
 import com.scamshield.service.AuditLogService;
 import com.scamshield.service.AuthService;
+import com.scamshield.service.BrevoSmsService;
+import com.scamshield.service.PhoneOtpService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -12,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -19,16 +22,40 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final PhoneOtpService phoneOtpService;
+    private final BrevoSmsService brevoSmsService;
     private final AuditLogService auditLogService;
 
-    public AuthController(AuthService authService, AuditLogService auditLogService) {
+    public AuthController(AuthService authService,
+                          PhoneOtpService phoneOtpService,
+                          BrevoSmsService brevoSmsService,
+                          AuditLogService auditLogService) {
         this.authService = authService;
+        this.phoneOtpService = phoneOtpService;
+        this.brevoSmsService = brevoSmsService;
         this.auditLogService = auditLogService;
     }
 
     @GetMapping("/otp-status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> otpStatus() {
-        return ResponseEntity.ok(ApiResponse.ok(authService.getOtpStatus()));
+        Map<String, Object> status = new LinkedHashMap<>(authService.getOtpStatus());
+        status.put("smsOtpEnabled", brevoSmsService.isSmsOtpAvailable());
+        status.put("smsSender", brevoSmsService.getSenderName());
+        return ResponseEntity.ok(ApiResponse.ok(status));
+    }
+
+    @PostMapping("/phone/send-otp")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendPhoneOtp(@Valid @RequestBody PhoneOtpSendRequest request,
+                                                                         HttpServletRequest httpReq) {
+        Map<String, Object> result = phoneOtpService.sendPhoneOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("SMS verification OTP sent to your mobile number.", result));
+    }
+
+    @PostMapping("/phone/verify-otp")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyPhoneOtp(@Valid @RequestBody VerifyPhoneOtpRequest request,
+                                                                    HttpServletRequest httpReq) {
+        AuthResponse response = phoneOtpService.verifyPhoneOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("Mobile number verified successfully.", response));
     }
 
     @PostMapping("/register/send-otp")
