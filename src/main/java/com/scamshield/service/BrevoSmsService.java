@@ -79,10 +79,14 @@ public class BrevoSmsService {
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
                 log.error("Brevo SMS API rejected OTP to {} (HTTP {}): {}", maskPhone(e164Phone), resp.statusCode(), resp.body());
+                String brevoDetail = extractBrevoMessage(resp.body());
                 String friendly = switch (resp.statusCode()) {
-                    case 401, 403 -> "Brevo API key does not have 'Transactional SMS' permission enabled yet.";
+                    case 401, 403 -> "Brevo API key does not have 'Transactional SMS' permission enabled yet."
+                            + (brevoDetail.isBlank() ? "" : " (" + brevoDetail + ")");
                     case 402 -> "Insufficient Brevo SMS credits. Please add SMS credits in your Brevo dashboard.";
-                    default -> "Brevo SMS gateway rejected the request (HTTP " + resp.statusCode() + "). Verify sender & phone number format.";
+                    default -> !brevoDetail.isBlank()
+                            ? "Brevo SMS error (HTTP " + resp.statusCode() + "): " + brevoDetail
+                            : "Brevo SMS gateway rejected the request (HTTP " + resp.statusCode() + "). Verify sender & phone number format.";
                 };
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "SMS_SEND_FAILED", friendly);
             }
@@ -93,6 +97,18 @@ public class BrevoSmsService {
             log.error("Failed to send SMS OTP via Brevo to {}: {}", maskPhone(e164Phone), ex.getMessage());
             throw new ApiException(HttpStatus.BAD_GATEWAY, "SMS_SEND_FAILED",
                     "Could not reach Brevo SMS service over HTTPS. Please retry in a moment.");
+        }
+    }
+
+    private String extractBrevoMessage(String body) {
+        if (body == null || body.isBlank()) return "";
+        try {
+            var node = objectMapper.readTree(body);
+            String msg = node.path("message").asText("").trim();
+            if (msg.length() > 180) msg = msg.substring(0, 177) + "...";
+            return msg;
+        } catch (Exception ignored) {
+            return "";
         }
     }
 
