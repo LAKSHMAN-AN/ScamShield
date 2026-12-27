@@ -1,6 +1,7 @@
 package com.scamshield.service;
 
 import com.scamshield.config.AppProperties;
+import com.scamshield.dto.auth.FirebasePhoneVerifyRequest;
 import com.scamshield.dto.auth.PhoneOtpSendRequest;
 import com.scamshield.dto.auth.UserProfileResponse;
 import com.scamshield.dto.auth.VerifyPhoneOtpRequest;
@@ -38,6 +39,7 @@ class PhoneOtpServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtService jwtService;
     @Mock private BrevoSmsService brevoSmsService;
+    @Mock private FirebaseTokenVerifierService firebaseTokenVerifierService;
     @Mock private AuditLogService auditLogService;
     @Mock private AuthService authService;
 
@@ -46,7 +48,8 @@ class PhoneOtpServiceTest {
     @BeforeEach
     void setUp() {
         service = new PhoneOtpService(userRepository, roleRepository, phoneOtpRepository,
-                passwordEncoder, jwtService, brevoSmsService, auditLogService, authService, new AppProperties());
+                passwordEncoder, jwtService, brevoSmsService, firebaseTokenVerifierService,
+                auditLogService, authService, new AppProperties());
     }
 
     @Test
@@ -126,5 +129,49 @@ class PhoneOtpServiceTest {
                 new PhoneOtpSendRequest("+919876543210", "StrongPass99", "Test", null), "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("BREVO_SMS_ENABLED");
+    }
+
+    @Test
+    void verifiesFirebasePhoneIdTokenAndRegistersNewUser() {
+        when(firebaseTokenVerifierService.verifyPhoneIdToken("valid-firebase-id-token-value"))
+                .thenReturn("+919876543210");
+        when(userRepository.findByPhoneNumber("+919876543210")).thenReturn(Optional.empty());
+        when(roleRepository.findByName(RoleName.ROLE_USER)).thenReturn(Optional.of(new Role(RoleName.ROLE_USER, "User")));
+        when(passwordEncoder.encode("StrongPass99")).thenReturn("$2a$12$hashed");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(88L);
+            return u;
+        });
+        when(jwtService.generateToken(any())).thenReturn("jwt-firebase-token");
+        when(jwtService.getExpirationMs()).thenReturn(86400000L);
+        when(authService.toProfile(any(User.class))).thenReturn(
+                new UserProfileResponse(88L, "Lakshmanan", "919876543210@sms.scamshield.local", "SCAMSHIELD", "ROLE_USER", true, false, Instant.now(), Instant.now()));
+
+        var res = service.verifyFirebasePhoneOtp(
+                new FirebasePhoneVerifyRequest("valid-firebase-id-token-value", "StrongPass99", "Lakshmanan", "SCAMSHIELD"),
+                "127.0.0.1");
+        assertThat(res.token()).isEqualTo("jwt-firebase-token");
+        verify(auditLogService).log(eq(88L), eq("+919876543210"), eq("USER_REGISTER_FIREBASE_SMS"),
+                eq("USER"), eq("88"), eq("127.0.0.1"), eq("SUCCESS"), anyString());
+    }
+
+    @Test
+    void precheckRejectsWrongPasswordForExistingPhoneUser() {
+        User existing = new User();
+        existing.setId(12L);
+        existing.setEmail("919876543210@sms.scamshield.local");
+        existing.setPhoneNumber("+919876543210");
+        existing.setPasswordHash("$2a$12$stored");
+        existing.setEnabled(true);
+        existing.setAccountLocked(false);
+
+        when(userRepository.findByPhoneNumber("+919876543210")).thenReturn(Optional.of(existing));
+        when(passwordEncoder.matches("WrongPass123", "$2a$12$stored")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.precheckPhone(
+                new PhoneOtpSendRequest("9876543210", "WrongPass123", null, null), "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Invalid mobile number or password");
     }
 }

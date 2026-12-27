@@ -1,5 +1,7 @@
 package com.scamshield.config;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app")
@@ -17,6 +19,57 @@ public class AppProperties {
     private RateLimit rateLimit = new RateLimit();
     private Mail mail = new Mail();
     private Sms sms = new Sms();
+    private Firebase firebase = new Firebase();
+
+    public static class Firebase {
+        private boolean enabled = true;
+        private String apiKey = "";
+        private String projectId = "";
+        private String authDomain = "";
+        private String appId = "";
+        private long maxAuthAgeSeconds = 900L;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getApiKey() { return apiKey; }
+        public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+        public String getProjectId() { return projectId; }
+        public void setProjectId(String projectId) { this.projectId = projectId; }
+        public String getAuthDomain() { return authDomain; }
+        public void setAuthDomain(String authDomain) { this.authDomain = authDomain; }
+        public String getAppId() { return appId; }
+        public void setAppId(String appId) { this.appId = appId; }
+        public long getMaxAuthAgeSeconds() { return maxAuthAgeSeconds; }
+        public void setMaxAuthAgeSeconds(long maxAuthAgeSeconds) { this.maxAuthAgeSeconds = maxAuthAgeSeconds; }
+
+        public String resolvedAuthDomain() {
+            if (authDomain != null && !authDomain.isBlank() && !authDomain.contains("CHANGE_ME")) {
+                return authDomain.trim();
+            }
+            if (projectId != null && !projectId.isBlank()) {
+                return projectId.trim() + ".firebaseapp.com";
+            }
+            return "";
+        }
+
+        public boolean isConfigured() {
+            return enabled
+                    && apiKey != null && !apiKey.isBlank() && !apiKey.contains("CHANGE_ME")
+                    && projectId != null && !projectId.isBlank() && !projectId.contains("CHANGE_ME");
+        }
+
+        public Map<String, String> publicClientConfig() {
+            Map<String, String> cfg = new LinkedHashMap<>();
+            if (!isConfigured()) return cfg;
+            cfg.put("apiKey", apiKey.trim());
+            cfg.put("authDomain", resolvedAuthDomain());
+            cfg.put("projectId", projectId.trim());
+            if (appId != null && !appId.isBlank() && !appId.contains("CHANGE_ME")) {
+                cfg.put("appId", appId.trim());
+            }
+            return cfg;
+        }
+    }
 
     public static class Sms {
         private boolean enabled = false;
@@ -172,4 +225,6 @@ public class AppProperties {
     public void setMail(Mail mail) { this.mail = mail; }
     public Sms getSms() { return sms; }
     public void setSms(Sms sms) { this.sms = sms; }
+    public Firebase getFirebase() { return firebase; }
+    public void setFirebase(Firebase firebase) { this.firebase = firebase; }
 }

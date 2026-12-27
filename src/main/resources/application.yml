@@ -102,6 +102,13 @@ app:
     brevo-api-key: ${BREVO_SMS_API_KEY:}
     sender: ${BREVO_SMS_SENDER:SCAMSHIELD}
     default-country-code: ${SMS_DEFAULT_COUNTRY_CODE:+91}
+  firebase:
+    enabled: ${FIREBASE_PHONE_ENABLED:true}
+    api-key: ${FIREBASE_API_KEY:}
+    project-id: ${FIREBASE_PROJECT_ID:}
+    auth-domain: ${FIREBASE_AUTH_DOMAIN:}
+    app-id: ${FIREBASE_APP_ID:}
+    max-auth-age-seconds: ${FIREBASE_MAX_AUTH_AGE_SECONDS:900}
 
 logging:
   level:

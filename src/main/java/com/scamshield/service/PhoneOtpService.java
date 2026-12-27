@@ -2,6 +2,7 @@ package com.scamshield.service;
 
 import com.scamshield.config.AppProperties;
 import com.scamshield.dto.auth.AuthResponse;
+import com.scamshield.dto.auth.FirebasePhoneVerifyRequest;
 import com.scamshield.dto.auth.PhoneOtpSendRequest;
 import com.scamshield.dto.auth.VerifyPhoneOtpRequest;
 import com.scamshield.entity.PhoneOtp;
@@ -39,6 +40,7 @@ public class PhoneOtpService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final BrevoSmsService brevoSmsService;
+    private final FirebaseTokenVerifierService firebaseTokenVerifierService;
     private final AuditLogService auditLogService;
     private final AuthService authService;
     private final AppProperties appProperties;
@@ -49,6 +51,7 @@ public class PhoneOtpService {
                            PasswordEncoder passwordEncoder,
                            JwtService jwtService,
                            BrevoSmsService brevoSmsService,
+                           FirebaseTokenVerifierService firebaseTokenVerifierService,
                            AuditLogService auditLogService,
                            AuthService authService,
                            AppProperties appProperties) {
@@ -58,6 +61,7 @@ public class PhoneOtpService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.brevoSmsService = brevoSmsService;
+        this.firebaseTokenVerifierService = firebaseTokenVerifierService;
         this.auditLogService = auditLogService;
         this.authService = authService;
         this.appProperties = appProperties;
@@ -239,6 +243,82 @@ public class PhoneOtpService {
         auditLogService.log(user.getId(), phone, auditAction,
                 "USER", String.valueOf(user.getId()), clientIp, "SUCCESS",
                 "User verified mobile number via Brevo SMS OTP.");
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), authService.toProfile(user));
+    }
+
+    /**
+     * Pre-checks password for existing phone users BEFORE triggering Firebase SMS
+     * so we don't waste the free daily SMS quota on wrong passwords.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> precheckPhone(PhoneOtpSendRequest req, String clientIp) {
+        String phone = normalizeE164(req.phoneNumber());
+        Optional<User> existingOpt = userRepository.findByPhoneNumber(phone);
+        if (existingOpt.isPresent()) {
+            User existing = existingOpt.get();
+            if (!existing.isEnabled() || existing.isAccountLocked()) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_UNAVAILABLE", "This account is disabled or locked.");
+            }
+            if (!passwordEncoder.matches(req.password(), existing.getPasswordHash())) {
+                auditLogService.log(existing.getId(), existing.getEmail(), "PHONE_LOGIN_FAILED",
+                        "USER", String.valueOf(existing.getId()), clientIp, "FAILURE", "Password mismatch before Firebase SMS OTP.");
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid mobile number or password.");
+            }
+            return Map.of("phoneNumber", phone, "isNewUser", false);
+        }
+        return Map.of("phoneNumber", phone, "isNewUser", true);
+    }
+
+    /**
+     * Verifies a Firebase Phone Auth ID token and signs in (existing user) or registers (new user).
+     */
+    @Transactional
+    public AuthResponse verifyFirebasePhoneOtp(FirebasePhoneVerifyRequest req, String clientIp) {
+        String phone = firebaseTokenVerifierService.verifyPhoneIdToken(req.idToken());
+        Optional<User> existingOpt = userRepository.findByPhoneNumber(phone);
+        User user;
+        String auditAction;
+        if (existingOpt.isPresent()) {
+            user = existingOpt.get();
+            if (!user.isEnabled() || user.isAccountLocked()) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_UNAVAILABLE", "This account is disabled or locked.");
+            }
+            if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+                auditLogService.log(user.getId(), user.getEmail(), "PHONE_LOGIN_FAILED",
+                        "USER", String.valueOf(user.getId()), clientIp, "FAILURE",
+                        "Password mismatch after Firebase SMS verification.");
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
+                        "Invalid password for this mobile number.");
+            }
+            user.setLastLoginAt(Instant.now());
+            user = userRepository.save(user);
+            auditAction = "USER_LOGIN_FIREBASE_SMS";
+        } else {
+            Role userRole = roleRepository.findByName(RoleName.ROLE_USER)
+                    .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "ROLE_MISSING", "Default user role missing."));
+            String provided = req.fullName() == null ? "" : req.fullName().trim();
+            String displayName = provided.length() >= 2 ? provided : ("User " + phone.substring(Math.max(0, phone.length() - 4)));
+            String org = req.organization() == null || req.organization().isBlank() ? null : req.organization().trim();
+            String digits = phone.replaceAll("\\D", "");
+            user = new User();
+            user.setFullName(displayName);
+            user.setEmail(digits + "@sms.scamshield.local");
+            user.setPhoneNumber(phone);
+            user.setOrganization(org);
+            user.setPasswordHash(passwordEncoder.encode(req.password()));
+            user.setRole(userRole);
+            user.setEnabled(true);
+            user.setAccountLocked(false);
+            user.setLastLoginAt(Instant.now());
+            user = userRepository.save(user);
+            auditAction = "USER_REGISTER_FIREBASE_SMS";
+        }
+
+        UserPrincipal principal = new UserPrincipal(user);
+        String token = jwtService.generateToken(principal);
+        auditLogService.log(user.getId(), phone, auditAction,
+                "USER", String.valueOf(user.getId()), clientIp, "SUCCESS",
+                "User verified mobile number via Firebase Phone Auth.");
         return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), authService.toProfile(user));
     }
 

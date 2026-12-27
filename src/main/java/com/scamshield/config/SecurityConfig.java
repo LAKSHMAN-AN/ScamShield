@@ -66,6 +66,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/health", "/api/health/**").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/login/send-otp", "/api/auth/login/verify-otp",
                                 "/api/auth/phone/send-otp", "/api/auth/phone/verify-otp",
+                                "/api/auth/phone/precheck", "/api/auth/phone/firebase-verify",
                                 "/api/auth/register",
                                 "/api/auth/register/send-otp", "/api/auth/register/verify-otp",
                                 "/api/auth/otp-status",

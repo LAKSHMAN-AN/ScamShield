@@ -6,6 +6,7 @@ import com.scamshield.security.UserPrincipal;
 import com.scamshield.service.AuditLogService;
 import com.scamshield.service.AuthService;
 import com.scamshield.service.BrevoSmsService;
+import com.scamshield.service.FirebaseTokenVerifierService;
 import com.scamshield.service.PhoneOtpService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -24,24 +25,48 @@ public class AuthController {
     private final AuthService authService;
     private final PhoneOtpService phoneOtpService;
     private final BrevoSmsService brevoSmsService;
+    private final FirebaseTokenVerifierService firebaseTokenVerifierService;
     private final AuditLogService auditLogService;
 
     public AuthController(AuthService authService,
                           PhoneOtpService phoneOtpService,
                           BrevoSmsService brevoSmsService,
+                          FirebaseTokenVerifierService firebaseTokenVerifierService,
                           AuditLogService auditLogService) {
         this.authService = authService;
         this.phoneOtpService = phoneOtpService;
         this.brevoSmsService = brevoSmsService;
+        this.firebaseTokenVerifierService = firebaseTokenVerifierService;
         this.auditLogService = auditLogService;
     }
 
     @GetMapping("/otp-status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> otpStatus() {
         Map<String, Object> status = new LinkedHashMap<>(authService.getOtpStatus());
-        status.put("smsOtpEnabled", brevoSmsService.isSmsOtpAvailable());
+        boolean firebaseReady = firebaseTokenVerifierService.isConfigured();
+        boolean brevoReady = brevoSmsService.isSmsOtpAvailable();
+        status.put("firebasePhoneEnabled", firebaseReady);
+        if (firebaseReady) {
+            status.put("firebaseConfig", firebaseTokenVerifierService.getPublicClientConfig());
+        }
+        status.put("smsOtpEnabled", firebaseReady || brevoReady);
+        status.put("smsProvider", firebaseReady ? "FIREBASE" : (brevoReady ? "BREVO" : "NONE"));
         status.put("smsSender", brevoSmsService.getSenderName());
         return ResponseEntity.ok(ApiResponse.ok(status));
+    }
+
+    @PostMapping("/phone/precheck")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> precheckPhone(@Valid @RequestBody PhoneOtpSendRequest request,
+                                                                          HttpServletRequest httpReq) {
+        Map<String, Object> result = phoneOtpService.precheckPhone(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok(result));
+    }
+
+    @PostMapping("/phone/firebase-verify")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyFirebasePhone(@Valid @RequestBody FirebasePhoneVerifyRequest request,
+                                                                         HttpServletRequest httpReq) {
+        AuthResponse response = phoneOtpService.verifyFirebasePhoneOtp(request, httpReq.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok("Mobile number verified via Firebase.", response));
     }
 
     @PostMapping("/phone/send-otp")

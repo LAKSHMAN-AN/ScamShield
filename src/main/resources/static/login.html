@@ -75,9 +75,10 @@
       </form>
 
       <div id="otp-setup-note" class="ss-card-inner p-2 px-3 small text-dim-ss text-center d-none"></div>
+      <div id="firebase-recaptcha-container"></div>
 
       <div class="mt-2 pt-2 border-top border-secondary border-opacity-25 text-center small text-dim-ss">
-        JWT · BCrypt · Email &amp; Brevo SMS OTP · Rate Limited
+        JWT · BCrypt · Email &amp; Firebase SMS OTP · Rate Limited
       </div>
     </div>
   </main>
@@ -87,6 +88,7 @@
   <script src="/js/auth.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
+  <script src="/js/firebase-phone.js"></script>
   <script>
     UI.renderPublicNavbar("/login");
     UI.runSeamlessAuthIntro("LOGIN");
@@ -113,6 +115,9 @@
     let activeMode = "email"; // "email" | "phone"
     let emailOtpEnabled = false;
     let smsOtpEnabled = false;
+    let smsProvider = "NONE"; // "FIREBASE" | "BREVO" | "NONE"
+    let firebaseConfig = null;
+    let firebaseConfirmation = null;
     let resendCooldown = 60;
     let resendTimer = null;
 
@@ -158,15 +163,19 @@
 
       otpBadge.classList.remove("d-none");
       if (isPhone) {
-        if (smsOtpEnabled) {
+        if (smsProvider === "FIREBASE") {
+          otpBadge.textContent = "FIREBASE SMS OTP ENABLED";
+          otpSetupNote.classList.add("d-none");
+          otpHelper.innerHTML = "Click <strong>Send OTP</strong> — real 6-digit SMS arrives in your Messages app (Firebase).";
+        } else if (smsProvider === "BREVO" && smsOtpEnabled) {
           otpBadge.textContent = "BREVO SMS OTP ENABLED";
           otpSetupNote.classList.add("d-none");
           otpHelper.innerHTML = "Click <strong>Send OTP</strong> — 6-digit code will arrive in your Messages app.";
         } else {
-          otpBadge.textContent = "SMS OTP · AWAITING BREVO SMS SETUP";
+          otpBadge.textContent = "SMS OTP · AWAITING FIREBASE SETUP";
           otpSetupNote.classList.remove("d-none");
-          otpSetupNote.innerHTML = `Enable <strong>Transactional SMS</strong> permission + credits in Brevo and set <span class="mono">BREVO_SMS_ENABLED=true</span> on Railway.`;
-          otpHelper.textContent = "Configure BREVO_SMS_ENABLED=true in Railway to deliver SMS OTPs.";
+          otpSetupNote.innerHTML = `Set <span class="mono">FIREBASE_API_KEY</span> &amp; <span class="mono">FIREBASE_PROJECT_ID</span> in Railway Variables to enable Firebase SMS OTP.`;
+          otpHelper.textContent = "Configure Firebase Phone Auth in Railway to deliver real SMS OTPs.";
         }
       } else {
         if (emailOtpEnabled) {
@@ -206,6 +215,8 @@
       if (!res?.data) return;
       emailOtpEnabled = Boolean(res.data.emailOtpEnabled);
       smsOtpEnabled = Boolean(res.data.smsOtpEnabled);
+      smsProvider = res.data.smsProvider || "NONE";
+      firebaseConfig = res.data.firebaseConfig || null;
       resendCooldown = res.data.resendCooldownSeconds || 60;
       updateModeUI();
     }).catch(() => {});
@@ -229,22 +240,38 @@
           return;
         }
         if (!smsOtpEnabled) {
-          showAlert("Brevo SMS OTP is not enabled yet. Enable 'Transactional SMS' + credits in Brevo and set BREVO_SMS_ENABLED=true in Railway.", "warning");
+          showAlert("SMS OTP is not enabled yet. Set FIREBASE_API_KEY and FIREBASE_PROJECT_ID in Railway Variables.", "warning");
           return;
         }
         sendOtpBtn.disabled = true;
         sendOtpBtn.textContent = "Sending…";
         try {
-          const res = await Api.post("/auth/phone/send-otp", {
-            fullName: fullName || null,
-            phoneNumber,
-            password
-          });
-          otpInput.focus();
-          startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
-          showInfo(res.data.isNewUser
-            ? `New account: 6-digit SMS OTP sent to ${res.data.phoneNumber}. Check Messages.`
-            : `6-digit SMS OTP sent to ${res.data.phoneNumber}. Check Messages.`);
+          if (smsProvider === "FIREBASE") {
+            const normalized = FirebasePhone.normalizePhone(phoneNumber);
+            const pre = await Api.post("/auth/phone/precheck", {
+              fullName: fullName || null,
+              phoneNumber: normalized,
+              password
+            });
+            const sent = await FirebasePhone.sendOtp(firebaseConfig, normalized, "firebase-recaptcha-container");
+            firebaseConfirmation = sent.confirmationResult;
+            otpInput.focus();
+            startResendTimer(resendCooldown);
+            showInfo(pre.data?.isNewUser
+              ? `New account: 6-digit SMS OTP sent to ${sent.phoneNumber}. Check Messages.`
+              : `6-digit SMS OTP sent to ${sent.phoneNumber}. Check Messages.`);
+          } else {
+            const res = await Api.post("/auth/phone/send-otp", {
+              fullName: fullName || null,
+              phoneNumber,
+              password
+            });
+            otpInput.focus();
+            startResendTimer(res.data.resendCooldownSeconds || resendCooldown);
+            showInfo(res.data.isNewUser
+              ? `New account: 6-digit SMS OTP sent to ${res.data.phoneNumber}. Check Messages.`
+              : `6-digit SMS OTP sent to ${res.data.phoneNumber}. Check Messages.`);
+          }
         } catch (err) {
           showAlert(err.message || "Could not send SMS OTP.");
           sendOtpBtn.disabled = false;
@@ -297,8 +324,9 @@
 
       if (activeMode === "phone") {
         const phoneNumber = document.getElementById("phone").value.trim();
+        const fullName = document.getElementById("fullName").value.trim();
         if (!smsOtpEnabled) {
-          showAlert("Brevo SMS OTP is not enabled yet. Set BREVO_SMS_ENABLED=true in Railway.", "warning");
+          showAlert("SMS OTP is not enabled yet. Set FIREBASE_API_KEY and FIREBASE_PROJECT_ID in Railway.", "warning");
           return;
         }
         if (!/^\d{6}$/.test(otp)) {
@@ -309,7 +337,18 @@
         loginBtn.disabled = true;
         loginBtn.textContent = "Verifying SMS OTP…";
         try {
-          const res = await Api.post("/auth/phone/verify-otp", { phoneNumber, otp });
+          let res;
+          if (smsProvider === "FIREBASE") {
+            const idToken = await FirebasePhone.confirmOtp(firebaseConfirmation, otp);
+            res = await Api.post("/auth/phone/firebase-verify", {
+              idToken,
+              password,
+              fullName: fullName || null
+            });
+            firebaseConfirmation = null;
+          } else {
+            res = await Api.post("/auth/phone/verify-otp", { phoneNumber, otp });
+          }
           Auth.setSession(res.data.token, res.data.user);
           UI.toast("Mobile verified! Welcome to SCAMSHIELD.", "success");
           const next = params.get("next");
