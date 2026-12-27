@@ -85,15 +85,24 @@ window.UI = (() => {
   }
 
   /**
-   * Plays a seamless 10s classic cinema title layer directly over the LIVE auth background photo.
-   * Zero page reload, zero Home page flash, zero photo jump — at 10s the title fades away and the
-   * Sign In / Get Started card zooms in smoothly over 5 seconds on the exact same uninterrupted photo!
+   * Plays a seamless 10s classic cinema slideshow (5 photos x 2 seconds each) directly over the
+   * LIVE auth background layer. Zero reload, zero Home page flash, zero black flicker — at 10s the
+   * title fades away and the Sign In / Get Started card zooms in smoothly over 5 seconds while the
+   * final photo remains crisp full-time behind the card!
    */
   function runSeamlessAuthIntro(modeLabel) {
     const params = new URLSearchParams(window.location.search);
     if (params.get("intro") !== "1") return;
 
-    const DURATION_MS = 10000;
+    const SLIDES = [
+      { src: "/img/auth-slide-1.jpg", pos: "center 32%" },
+      { src: "/img/auth-slide-2.jpg", pos: "center 28%" },
+      { src: "/img/auth-slide-3.jpg", pos: "center 26%" },
+      { src: "/img/auth-slide-4.jpg", pos: "center 26%" },
+      { src: "/img/auth-slide-5.jpg", pos: "center 35%" }
+    ];
+    const SLIDE_MS = 2000;
+    const DURATION_MS = SLIDES.length * SLIDE_MS; // 5 x 2s = 10s
     const phrases = [
       "Think Before You Click. Stay One Step Ahead.",
       "Calm Precision. Real-Time Cyber Intelligence.",
@@ -101,6 +110,20 @@ window.UI = (() => {
     ];
 
     document.body.classList.add("ss-intro-active");
+
+    // Mount all 5 pre-decoded slide layers inside the existing fixed .ss-auth-bg container
+    const bgHost = document.querySelector(".ss-auth-bg");
+    const slideEls = [];
+    if (bgHost) {
+      SLIDES.forEach((slide, i) => {
+        const el = document.createElement("div");
+        el.className = "ss-auth-slide" + (i === 0 ? " active" : "");
+        el.style.backgroundImage = `url('${slide.src}')`;
+        el.style.backgroundPosition = slide.pos;
+        bgHost.appendChild(el);
+        slideEls.push(el);
+      });
+    }
 
     const layer = document.createElement("div");
     layer.id = "ss-cinema-layer";
@@ -117,7 +140,12 @@ window.UI = (() => {
         <div class="ss-cinema-line"></div>
         <p class="ss-cinema-tagline" id="ss-cinema-tagline">${esc(phrases[0])}</p>
         <div class="ss-cinema-footer">
-          <span class="ss-cinema-timer" id="ss-cinema-timer">00:10</span>
+          <div class="d-flex align-items-center">
+            <span class="ss-cinema-timer" id="ss-cinema-timer">00:10</span>
+            <span class="ss-cinema-dots" id="ss-cinema-dots">
+              ${SLIDES.map((_, i) => `<span class="ss-cinema-dot${i === 0 ? " active" : ""}"></span>`).join("")}
+            </span>
+          </div>
           <button type="button" class="ss-cinema-skip" id="ss-cinema-skip">Enter Now →</button>
         </div>
       </div>
@@ -129,6 +157,17 @@ window.UI = (() => {
     const fillEl = layer.querySelector("#ss-cinema-fill");
     const timerEl = layer.querySelector("#ss-cinema-timer");
     const taglineEl = layer.querySelector("#ss-cinema-tagline");
+    const dotEls = [...layer.querySelectorAll(".ss-cinema-dot")];
+
+    let activeSlideIdx = 0;
+    const setSlide = (idx) => {
+      if (idx === activeSlideIdx || idx < 0 || idx >= slideEls.length) return;
+      slideEls[activeSlideIdx]?.classList.remove("active");
+      slideEls[idx]?.classList.add("active");
+      dotEls[activeSlideIdx]?.classList.remove("active");
+      dotEls[idx]?.classList.add("active");
+      activeSlideIdx = idx;
+    };
 
     let revealed = false;
     const revealForm = () => {
@@ -136,7 +175,7 @@ window.UI = (() => {
       revealed = true;
       fillEl.style.width = "100%";
       timerEl.textContent = "00:00";
-      // Fade title layer out while keeping the SAME photo running underneath,
+      // Fade title layer out while keeping the final photo live underneath,
       // and trigger the smooth 5-second GPU zoom-in on the Sign In / Get Started card!
       layer.classList.add("fade-away");
       document.body.classList.remove("ss-intro-active");
@@ -149,7 +188,7 @@ window.UI = (() => {
     };
 
     layer.querySelector("#ss-cinema-skip").addEventListener("click", revealForm);
-    setTimeout(() => taglineEl.classList.add("visible"), 1600);
+    setTimeout(() => taglineEl.classList.add("visible"), 1400);
 
     let lastPhraseIdx = 0;
     const start = performance.now();
@@ -161,14 +200,17 @@ window.UI = (() => {
       fillEl.style.width = `${(ratio * 100).toFixed(2)}%`;
       timerEl.textContent = `00:${String(remSec).padStart(2, "0")}`;
 
-      const idx = elapsed < 4200 ? 0 : elapsed < 7600 ? 1 : 2;
+      const slideIdx = Math.min(SLIDES.length - 1, Math.floor(elapsed / SLIDE_MS));
+      setSlide(slideIdx);
+
+      const idx = elapsed < 4000 ? 0 : elapsed < 7600 ? 1 : 2;
       if (idx !== lastPhraseIdx) {
         lastPhraseIdx = idx;
         taglineEl.classList.remove("visible");
         setTimeout(() => {
           taglineEl.textContent = phrases[idx];
           taglineEl.classList.add("visible");
-        }, 320);
+        }, 300);
       }
 
       if (ratio >= 1) {
