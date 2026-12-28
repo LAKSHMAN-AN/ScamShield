@@ -38,7 +38,10 @@
         </div>
 
         <div class="mb-2">
-          <label class="ss-label" for="password">Password</label>
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="ss-label mb-0" for="password">Password</label>
+            <button type="button" class="btn btn-link p-0 text-cyan text-decoration-none fw-semibold" id="forgot-pw-link" style="font-size:0.74rem;">Forgot Password?</button>
+          </div>
           <input type="password" class="form-control ss-input" id="password" placeholder="Enter password (min 8 characters)" required minlength="8" autocomplete="current-password">
         </div>
 
@@ -62,6 +65,36 @@
         <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-2" id="login-btn">
           Verify OTP &amp; Sign In
         </button>
+      </form>
+
+      <!-- Forgot Password via Email OTP (inline inside same card) -->
+      <form id="reset-form" class="d-none" novalidate autocomplete="off">
+        <div class="mb-2">
+          <label class="ss-label" for="reset-email">Account Email Address</label>
+          <input type="email" class="form-control ss-input" id="reset-email" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="mb-2">
+          <label class="ss-label" for="reset-otp">Reset OTP <span class="text-dim-ss fw-normal">(6-digit email code)</span></label>
+          <div class="input-group">
+            <input type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"
+                   class="form-control ss-input mono fw-bold"
+                   id="reset-otp" placeholder="Enter 6-digit OTP"
+                   style="letter-spacing:0.2em;" autocomplete="one-time-code">
+            <button type="button" class="btn btn-ss-outline px-3 text-nowrap" id="reset-send-otp-btn">
+              Send OTP
+            </button>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="ss-label" for="reset-new-password">New Password <span class="text-dim-ss fw-normal">(min 8 characters)</span></label>
+          <input type="password" class="form-control ss-input" id="reset-new-password" placeholder="Create a new password" required minlength="8" autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn btn-ss-primary w-100 py-2 mb-2" id="reset-submit-btn">
+          Reset Password
+        </button>
+        <div class="text-center">
+          <button type="button" class="btn btn-link p-0 text-muted-ss text-decoration-none small" id="back-to-login-btn">← Back to Sign In</button>
+        </div>
       </form>
 
       <div id="otp-setup-note" class="ss-card-inner p-2 px-3 small text-dim-ss text-center d-none"></div>
@@ -231,6 +264,115 @@
       } finally {
         loginBtn.disabled = false;
         loginBtn.textContent = "Verify OTP & Sign In";
+      }
+    });
+
+    // Forgot Password via Email OTP
+    const resetForm = document.getElementById("reset-form");
+    const resetEmail = document.getElementById("reset-email");
+    const resetOtp = document.getElementById("reset-otp");
+    const resetNewPw = document.getElementById("reset-new-password");
+    const resetSendBtn = document.getElementById("reset-send-otp-btn");
+    const resetSubmitBtn = document.getElementById("reset-submit-btn");
+    let resetTimer = null;
+
+    function startResetTimer(secs) {
+      clearInterval(resetTimer);
+      let left = secs;
+      resetSendBtn.disabled = true;
+      resetSendBtn.textContent = `Resend (${left}s)`;
+      resetTimer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(resetTimer);
+          resetSendBtn.disabled = false;
+          resetSendBtn.textContent = "Resend OTP";
+        } else {
+          resetSendBtn.textContent = `Resend (${left}s)`;
+        }
+      }, 1000);
+    }
+
+    document.getElementById("forgot-pw-link").addEventListener("click", () => {
+      clearMsgs();
+      resetEmail.value = document.getElementById("email").value.trim();
+      resetOtp.value = "";
+      resetNewPw.value = "";
+      loginForm.classList.add("d-none");
+      resetForm.classList.remove("d-none");
+      (resetEmail.value ? resetSendBtn : resetEmail).focus();
+    });
+
+    document.getElementById("back-to-login-btn").addEventListener("click", () => {
+      clearMsgs();
+      clearInterval(resetTimer);
+      resetSendBtn.disabled = false;
+      resetSendBtn.textContent = "Send OTP";
+      resetForm.classList.add("d-none");
+      loginForm.classList.remove("d-none");
+    });
+
+    resetSendBtn.addEventListener("click", async () => {
+      clearMsgs();
+      const email = resetEmail.value.trim();
+      if (!email || !email.includes("@")) {
+        showAlert("Please enter your account email address first.");
+        resetEmail.focus();
+        return;
+      }
+      resetSendBtn.disabled = true;
+      resetSendBtn.textContent = "Sending…";
+      try {
+        const res = await Api.post("/auth/forgot-password/send-otp", { email });
+        resetOtp.focus();
+        startResetTimer(res.data?.resendCooldownSeconds || resendCooldown);
+        showInfo(`Password reset OTP sent to ${email}. Check inbox/spam.`);
+      } catch (err) {
+        showAlert(err.message || "Could not send password reset OTP.");
+        resetSendBtn.disabled = false;
+        resetSendBtn.textContent = "Send OTP";
+      }
+    });
+
+    resetForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearMsgs();
+      const email = resetEmail.value.trim();
+      const otp = resetOtp.value.trim();
+      const newPassword = resetNewPw.value;
+      if (!email || !email.includes("@")) {
+        showAlert("Please enter a valid email address.");
+        return;
+      }
+      if (!/^\d{6}$/.test(otp)) {
+        showAlert("Please tap 'Send OTP' and enter the 6-digit code sent to your email.");
+        resetOtp.focus();
+        return;
+      }
+      if (newPassword.length < 8) {
+        showAlert("New password must be at least 8 characters.");
+        resetNewPw.focus();
+        return;
+      }
+      resetSubmitBtn.disabled = true;
+      resetSubmitBtn.textContent = "Updating Password…";
+      try {
+        await Api.post("/auth/forgot-password/reset", { email, otp, newPassword });
+        clearInterval(resetTimer);
+        resetSendBtn.disabled = false;
+        resetSendBtn.textContent = "Send OTP";
+        document.getElementById("email").value = email;
+        document.getElementById("password").value = "";
+        otpInput.value = "";
+        resetForm.classList.add("d-none");
+        loginForm.classList.remove("d-none");
+        showAlert("Password updated! Enter your new password and tap 'Send OTP' to sign in.", "success");
+        document.getElementById("password").focus();
+      } catch (err) {
+        showAlert(err.message || "Could not reset password. Check your OTP code.");
+      } finally {
+        resetSubmitBtn.disabled = false;
+        resetSubmitBtn.textContent = "Reset Password";
       }
     });
   </script>

@@ -392,6 +392,121 @@ public class AuthService {
     }
 
     @Transactional
+    public Map<String, Object> sendPasswordResetOtp(ForgotPasswordSendRequest req, String clientIp) {
+        if (!emailService.isEmailOtpAvailable()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
+                    "Email OTP delivery is not configured on this server yet.");
+        }
+        String normalizedEmail = req.email().trim().toLowerCase();
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND",
+                        "No account found with this email address."));
+        if (!user.isEnabled() || user.isAccountLocked()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_UNAVAILABLE",
+                    "This account is disabled or locked.");
+        }
+
+        Instant now = Instant.now();
+        int cooldown = Math.max(15, appProperties.getMail().getOtpResendCooldownSeconds());
+        Optional<EmailOtp> prevOpt = emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc(normalizedEmail);
+        if (prevOpt.isPresent()) {
+            EmailOtp prev = prevOpt.get();
+            long elapsed = Duration.between(prev.getLastSentAt(), now).getSeconds();
+            if (elapsed < cooldown) {
+                long wait = cooldown - elapsed;
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_COOLDOWN",
+                        "Please wait " + wait + " seconds before requesting another OTP.");
+            }
+            prev.setConsumed(true);
+            emailOtpRepository.save(prev);
+        }
+
+        String otpCode = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+        int expiryMins = Math.max(3, appProperties.getMail().getOtpExpiryMinutes());
+
+        EmailOtp record = new EmailOtp();
+        record.setEmail(normalizedEmail);
+        record.setFullName(user.getFullName());
+        record.setOrganization(null);
+        record.setPasswordHash(user.getPasswordHash());
+        record.setOtpHash(sha256Hex("reset:" + normalizedEmail + ":" + otpCode));
+        record.setExpiresAt(now.plus(Duration.ofMinutes(expiryMins)));
+        record.setMaxAttempts(Math.max(3, appProperties.getMail().getOtpMaxAttempts()));
+        record.setAttempts(0);
+        record.setConsumed(false);
+        record.setLastSentAt(now);
+        emailOtpRepository.save(record);
+
+        emailService.sendPasswordResetOtp(normalizedEmail, user.getFullName(), otpCode, expiryMins);
+        auditLogService.log(user.getId(), normalizedEmail, "PASSWORD_RESET_OTP_SENT",
+                "EMAIL_OTP", null, clientIp, "SUCCESS", "Password reset OTP dispatched.");
+
+        return Map.of(
+                "email", normalizedEmail,
+                "expiryMinutes", expiryMins,
+                "resendCooldownSeconds", cooldown
+        );
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public void resetPasswordWithOtp(ResetPasswordOtpRequest req, String clientIp) {
+        String normalizedEmail = req.email().trim().toLowerCase();
+        String otp = req.otp().trim();
+
+        EmailOtp record = emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc(normalizedEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "OTP_NOT_FOUND",
+                        "No pending reset OTP found. Please tap 'Send OTP' first."));
+
+        if (record.getExpiresAt().isBefore(Instant.now())) {
+            record.setConsumed(true);
+            emailOtpRepository.save(record);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_EXPIRED",
+                    "This reset code has expired. Please request a new OTP.");
+        }
+        if (record.getAttempts() >= record.getMaxAttempts()) {
+            record.setConsumed(true);
+            emailOtpRepository.save(record);
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_LOCKED",
+                    "Too many incorrect attempts. Please request a new OTP.");
+        }
+
+        String candidateHash = sha256Hex("reset:" + normalizedEmail + ":" + otp);
+        boolean matches = MessageDigest.isEqual(
+                record.getOtpHash().getBytes(StandardCharsets.UTF_8),
+                candidateHash.getBytes(StandardCharsets.UTF_8));
+        if (!matches) {
+            record.setAttempts(record.getAttempts() + 1);
+            if (record.getAttempts() >= record.getMaxAttempts()) record.setConsumed(true);
+            emailOtpRepository.save(record);
+            int remaining = Math.max(0, record.getMaxAttempts() - record.getAttempts());
+            auditLogService.log(null, normalizedEmail, "PASSWORD_RESET_OTP_FAILED",
+                    "EMAIL_OTP", String.valueOf(record.getId()), clientIp, "FAILURE",
+                    "Incorrect reset OTP attempt (" + remaining + " left).");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_INVALID",
+                    remaining > 0
+                            ? "Incorrect OTP code. " + remaining + " attempt(s) remaining."
+                            : "Too many incorrect attempts. Please request a new OTP.");
+        }
+
+        record.setConsumed(true);
+        emailOtpRepository.save(record);
+
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND",
+                        "No account found with this email address."));
+        if (!user.isEnabled() || user.isAccountLocked()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_UNAVAILABLE",
+                    "This account is disabled or locked.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
+        auditLogService.log(user.getId(), user.getEmail(), "USER_PASSWORD_RESET_OTP",
+                "USER", String.valueOf(user.getId()), clientIp, "SUCCESS",
+                "Password reset completed via verified Email OTP.");
+    }
+
+    @Transactional
     public AuthResponse login(LoginRequest req, String clientIp) {
         if (emailService.isEmailOtpAvailable()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "OTP_VERIFICATION_REQUIRED",

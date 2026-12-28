@@ -57,6 +57,19 @@ public class EmailService {
     }
 
     public void sendRegistrationOtp(String toEmail, String fullName, String otpCode, int expiryMinutes) {
+        sendOtpEmail(toEmail, fullName, otpCode, expiryMinutes,
+                "SCAMSHIELD Login Verification Code",
+                "complete your sign-in to SCAMSHIELD");
+    }
+
+    public void sendPasswordResetOtp(String toEmail, String fullName, String otpCode, int expiryMinutes) {
+        sendOtpEmail(toEmail, fullName, otpCode, expiryMinutes,
+                "SCAMSHIELD Password Reset Code",
+                "reset your SCAMSHIELD account password");
+    }
+
+    private void sendOtpEmail(String toEmail, String fullName, String otpCode, int expiryMinutes,
+                              String subject, String purposePhrase) {
         if (!isEmailOtpAvailable()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
                     "Email OTP service is not configured yet (set BREVO_API_KEY + MAIL_FROM, or SMTP credentials).");
@@ -64,13 +77,11 @@ public class EmailService {
 
         String fromAddr = resolveFromAddress();
         String safeName = escapeHtml(fullName == null || fullName.isBlank() ? "there" : fullName.trim());
-        // Clean subject without embedding the numeric OTP code (reduces spam-filter scoring)
-        String subject = "SCAMSHIELD Login Verification Code";
         String textBody = "Hello " + (fullName == null || fullName.isBlank() ? "there" : fullName.trim())
                 + ",\n\n"
-                + "Your one-time verification code for SCAMSHIELD is: " + otpCode + "\n\n"
+                + "Your one-time verification code to " + purposePhrase + " is: " + otpCode + "\n\n"
                 + "This code expires in " + expiryMinutes + " minutes.\n"
-                + "If you did not request this sign-in, you can safely ignore this email.\n\n"
+                + "If you did not request this code, you can safely ignore this email.\n\n"
                 + "SCAMSHIELD Security\n";
         // Clean light transactional layout (better inbox deliverability than dark gradient/dashed cards)
         String htmlBody = """
@@ -89,7 +100,7 @@ public class EmailService {
                       <td style="padding:24px 28px;">
                         <p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#1e293b;">Hello %s,</p>
                         <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#475569;">
-                          Please use the verification code below to complete your sign-in to SCAMSHIELD.
+                          Please use the verification code below to %s.
                         </p>
                         <div style="margin:0 0 18px;padding:14px 20px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;text-align:center;">
                           <span style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:28px;font-weight:700;letter-spacing:8px;color:#0f172a;">%s</span>
@@ -110,7 +121,7 @@ public class EmailService {
                   </table>
                 </body>
                 </html>
-                """.formatted(safeName, otpCode, expiryMinutes);
+                """.formatted(safeName, escapeHtml(purposePhrase), otpCode, expiryMinutes);
 
         // Prefer HTTPS API (Brevo port 443) — works on Railway Trial/Free & Render Free where SMTP 587 is blocked!
         if (appProperties.getMail().isBrevoConfigured()) {

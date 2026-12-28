@@ -1,8 +1,10 @@
 package com.scamshield.service;
 
 import com.scamshield.config.AppProperties;
+import com.scamshield.dto.auth.ForgotPasswordSendRequest;
 import com.scamshield.dto.auth.LoginRequest;
 import com.scamshield.dto.auth.RegisterRequest;
+import com.scamshield.dto.auth.ResetPasswordOtpRequest;
 import com.scamshield.dto.auth.VerifyOtpRequest;
 import com.scamshield.entity.EmailOtp;
 import com.scamshield.entity.Role;
@@ -181,5 +183,39 @@ class AuthServiceTest {
                 new RegisterRequest("Dup User", "dup@example.com", "StrongPass123", null), "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("already exists");
+    }
+
+    @Test
+    void sendsAndResetsPasswordViaEmailOtp() {
+        User existing = new User();
+        existing.setId(9L);
+        existing.setFullName("Lakshmanan");
+        existing.setEmail("user@example.com");
+        existing.setPasswordHash("$2a$12$oldhash");
+        existing.setEnabled(true);
+        existing.setAccountLocked(false);
+
+        when(emailService.isEmailOtpAvailable()).thenReturn(true);
+        when(userRepository.findByEmailIgnoreCase("user@example.com")).thenReturn(Optional.of(existing));
+        when(emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc("user@example.com"))
+                .thenReturn(Optional.empty());
+
+        ArgumentCaptor<EmailOtp> otpCap = ArgumentCaptor.forClass(EmailOtp.class);
+        when(emailOtpRepository.save(otpCap.capture())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<String> codeCap = ArgumentCaptor.forClass(String.class);
+
+        authService.sendPasswordResetOtp(new ForgotPasswordSendRequest("user@example.com"), "127.0.0.1");
+        verify(emailService).sendPasswordResetOtp(eq("user@example.com"), eq("Lakshmanan"), codeCap.capture(), eq(10));
+
+        EmailOtp stored = otpCap.getValue();
+        when(emailOtpRepository.findTopByEmailIgnoreCaseAndConsumedFalseOrderByCreatedAtDesc("user@example.com"))
+                .thenReturn(Optional.of(stored));
+        when(passwordEncoder.encode("NewStrongPass99")).thenReturn("$2a$12$newhash");
+
+        authService.resetPasswordWithOtp(
+                new ResetPasswordOtpRequest("user@example.com", codeCap.getValue(), "NewStrongPass99"), "127.0.0.1");
+
+        assertThat(existing.getPasswordHash()).isEqualTo("$2a$12$newhash");
+        assertThat(stored.isConsumed()).isTrue();
     }
 }
