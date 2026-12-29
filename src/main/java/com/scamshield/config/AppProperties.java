@@ -109,6 +109,8 @@ public class AppProperties {
         private String password = "";
         private String from = "";
         private String brevoApiKey = "";
+        private String webhookUrl = "";
+        private String webhookSecret = "";
         private int otpExpiryMinutes = 10;
         private int otpResendCooldownSeconds = 60;
         private int otpMaxAttempts = 5;
@@ -125,12 +127,22 @@ public class AppProperties {
         public void setFrom(String from) { this.from = from; }
         public String getBrevoApiKey() { return brevoApiKey; }
         public void setBrevoApiKey(String brevoApiKey) { this.brevoApiKey = brevoApiKey; }
+        public String getWebhookUrl() { return webhookUrl; }
+        public void setWebhookUrl(String webhookUrl) { this.webhookUrl = webhookUrl; }
+        public String getWebhookSecret() { return webhookSecret; }
+        public void setWebhookSecret(String webhookSecret) { this.webhookSecret = webhookSecret; }
         public int getOtpExpiryMinutes() { return otpExpiryMinutes; }
         public void setOtpExpiryMinutes(int otpExpiryMinutes) { this.otpExpiryMinutes = otpExpiryMinutes; }
         public int getOtpResendCooldownSeconds() { return otpResendCooldownSeconds; }
         public void setOtpResendCooldownSeconds(int otpResendCooldownSeconds) { this.otpResendCooldownSeconds = otpResendCooldownSeconds; }
         public int getOtpMaxAttempts() { return otpMaxAttempts; }
         public void setOtpMaxAttempts(int otpMaxAttempts) { this.otpMaxAttempts = otpMaxAttempts; }
+
+        public boolean isWebhookConfigured() {
+            return webhookUrl != null && webhookUrl.trim().startsWith("https://")
+                    && webhookSecret != null && !webhookSecret.isBlank()
+                    && !webhookSecret.contains("CHANGE_ME");
+        }
 
         public boolean isBrevoConfigured() {
             return brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.contains("CHANGE_ME");
@@ -143,7 +155,7 @@ public class AppProperties {
         }
 
         public boolean isConfigured() {
-            return isBrevoConfigured() || isSmtpConfigured();
+            return isWebhookConfigured() || isBrevoConfigured() || isSmtpConfigured();
         }
     }
 

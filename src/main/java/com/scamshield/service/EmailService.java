@@ -40,10 +40,14 @@ public class EmailService {
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(8))
+                .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
     }
 
     public boolean isEmailOtpAvailable() {
+        if (appProperties.getMail().isWebhookConfigured()) {
+            return true;
+        }
         if (appProperties.getMail().isBrevoConfigured()) {
             return !resolveFromAddress().isBlank();
         }
@@ -51,6 +55,7 @@ public class EmailService {
     }
 
     public String getActiveTransport() {
+        if (appProperties.getMail().isWebhookConfigured()) return "GMAIL_APPS_SCRIPT";
         if (appProperties.getMail().isBrevoConfigured()) return "BREVO_HTTPS";
         if (appProperties.getMail().isSmtpConfigured()) return "SMTP";
         return "NONE";
@@ -123,12 +128,59 @@ public class EmailService {
                 </html>
                 """.formatted(safeName, escapeHtml(purposePhrase), otpCode, expiryMinutes);
 
-        // Prefer HTTPS API (Brevo port 443) — works on Railway Trial/Free & Render Free where SMTP 587 is blocked!
+        // 1. Prefer Google Apps Script webhook (HTTPS 443 via Google's own servers -> Primary Inbox, SPF/DKIM/DMARC pass!)
+        if (appProperties.getMail().isWebhookConfigured()) {
+            sendViaGmailWebhook(toEmail, subject, textBody, htmlBody);
+            return;
+        }
+        // 2. Brevo HTTPS API (port 443) — works on Railway Trial/Free & Render Free where SMTP 587 is blocked
         if (appProperties.getMail().isBrevoConfigured()) {
             sendViaBrevoHttps(fromAddr, toEmail, fullName, subject, textBody, htmlBody);
             return;
         }
+        // 3. Direct SMTP fallback
         sendViaSmtp(fromAddr, toEmail, subject, textBody, htmlBody);
+    }
+
+    private void sendViaGmailWebhook(String toEmail, String subject, String textBody, String htmlBody) {
+        try {
+            Map<String, Object> payload = Map.of(
+                    "secret", appProperties.getMail().getWebhookSecret().trim(),
+                    "to", toEmail,
+                    "subject", subject,
+                    "textBody", textBody,
+                    "htmlBody", htmlBody,
+                    "senderName", "SCAMSHIELD Security"
+            );
+            String json = objectMapper.writeValueAsString(payload);
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(appProperties.getMail().getWebhookUrl().trim()))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("content-type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                    .build();
+
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            String body = resp.body() == null ? "" : resp.body();
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                log.error("Gmail Apps Script webhook rejected OTP email to {} (HTTP {})", maskEmail(toEmail), resp.statusCode());
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
+                        "Gmail Apps Script webhook failed (HTTP " + resp.statusCode() + "). Check GMAIL_WEBHOOK_URL deployment ('Anyone' access).");
+            }
+            if (!body.contains("\"ok\":true") && !body.contains("\"ok\": true")) {
+                log.error("Gmail Apps Script returned unexpected response for {}: {}",
+                        maskEmail(toEmail), body.length() > 200 ? body.substring(0, 200) : body);
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
+                        "Gmail Apps Script returned an error. Verify GMAIL_WEBHOOK_SECRET and re-deploy with access set to 'Anyone'.");
+            }
+            log.info("OTP email dispatched via Google Apps Script to {}", maskEmail(toEmail));
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Failed to call Gmail Apps Script webhook for {}: {}", maskEmail(toEmail), ex.getMessage());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
+                    "Could not reach Gmail Apps Script webhook over HTTPS. Please retry in a moment.");
+        }
     }
 
     private void sendViaBrevoHttps(String fromAddr, String toEmail, String toName,
